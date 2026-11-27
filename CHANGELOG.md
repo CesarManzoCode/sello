@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido
+
+- `norms/sources.json` con los diez textos normativos fijados por sha256, `sello norms fetch` (descarga a `norms/cache/` y comprobación del hash) y `sello norms extract` (oraciones con MUST/MUST NOT de texto de RFC, HTML de OIDC Core y PDF de SAML vía `pdftotext -layout`), que genera `norms/clauses.json` con 1149 cláusulas.
+- `norms/applicability.json` (`sello-applicability/1`) con las reglas `convención` y `sello trace`, que cruza el registro de casos con las cláusulas resueltas.
+
 ## [k1] - 2026-11-27
 
 ### Añadido

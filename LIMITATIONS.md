@@ -21,6 +21,7 @@ Fuente única de lo que sello no demuestra. Ningún otro archivo repite estos l�
 - El comprobador de historiales tiene un tope de 1 000 000 pares (operaciones ordenadas, estado) visitados por historial; un historial que lo supera da salida 2 y no veredicto (ADR 0002).
 - La reducción (ddmin, cada candidato con hasta 3 intentos) da un mínimo local, no el historial más corto posible; un candidato que no reprodujo en 3 intentos se descarta aunque pudiera reproducir con más.
 - `mfa-refresh` termina en la fase `atacante` y no tiene fase `posterior`, porque el modelo no exige rechazar el token AAL1 tras el MFA, solo que no devuelva aal2 (ADR 0003).
+- La extracción de cláusulas parte oraciones con una regla mecánica (ADR 0006): una abreviatura seguida de mayúscula parte una oración y una enumeración sin puntos la une; el conteo es repetible, no un análisis gramatical. Una línea con MUST en la columna 0 de un RFC que no sea encabezado, o una celda de tabla de los PDF de SAML partida por un salto de página, puede quedar fuera o mal unida.
 
 ## Resultados negativos
 

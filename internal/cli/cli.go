@@ -25,6 +25,8 @@ const usage = `usage:
   sello reduce <run-dir> --out <finding-dir>
   sello repro <finding-dir> --k K
   sello regress <ghsa-3529|ant-cgr7y3j8|ant-ct4zxp4z> [--version vX] [--out DIR]
+  sello norms fetch|extract
+  sello trace
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -63,6 +65,10 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return repro(ctx, args, fl, stdout, stderr)
 	case "regress":
 		return regressCmd(ctx, args, fl, stdout, stderr)
+	case "norms":
+		return normsCmd(ctx, args, fl, stdout, stderr)
+	case "trace":
+		return traceCmd(args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2
