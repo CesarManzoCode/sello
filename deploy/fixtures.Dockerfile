@@ -8,5 +8,5 @@ RUN CGO_ENABLED=0 go build -o /fixtures ./cmd/fixtures
 
 FROM alpine:3
 COPY --from=build /fixtures /usr/local/bin/fixtures
-COPY deploy/keys/idp-oidc.key deploy/keys/idp-oidc-tls.crt deploy/keys/idp-oidc-tls.key deploy/keys/idp-saml.crt /keys/
+COPY deploy/keys/idp-oidc.key deploy/keys/idp-oidc-tls.crt deploy/keys/idp-oidc-tls.key deploy/keys/idp-saml.key deploy/keys/idp-saml.crt /keys/
 CMD ["fixtures"]

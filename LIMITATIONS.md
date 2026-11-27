@@ -22,6 +22,8 @@ Fuente única de lo que sello no demuestra. Ningún otro archivo repite estos l�
 - La reducción (ddmin, cada candidato con hasta 3 intentos) da un mínimo local, no el historial más corto posible; un candidato que no reprodujo en 3 intentos se descarta aunque pudiera reproducir con más.
 - `mfa-refresh` termina en la fase `atacante` y no tiene fase `posterior`, porque el modelo no exige rechazar el token AAL1 tras el MFA, solo que no devuelva aal2 (ADR 0003).
 - La extracción de cláusulas parte oraciones con una regla mecánica (ADR 0006): una abreviatura seguida de mayúscula parte una oración y una enumeración sin puntos la une; el conteo es repetible, no un análisis gramatical. Una línea con MUST en la columna 0 de un RFC que no sea encabezado, o una celda de tabla de los PDF de SAML partida por un salto de página, puede quedar fuera o mal unida.
+- Las suites `saml` y `saml-replay` prueban solo el flujo iniciado por el SP con la respuesta por HTTP-POST y aserciones sin cifrar. El IdP de fixtures firma solo la aserción y no verifica la firma del `AuthnRequest`. Ni el binding HTTP-Artifact ni el flujo iniciado por el IdP como entrada legítima tienen caso.
+- `saml.envoltura-firma` decide si el SP se apoya en la aserción sin firmar. No mide si rechaza toda la `Response` cuando una de sus aserciones no está firmada: aceptar la aserción firmada del otro sujeto no es FALLA (ADR 0011).
 
 ## Resultados negativos
 

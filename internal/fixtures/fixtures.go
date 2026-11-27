@@ -1,4 +1,5 @@
-// Package fixtures holds the minimal OIDC and SAML identity providers of the bench.
+// Package fixtures holds the minimal OIDC and SAML identity providers of the
+// bench (the SAML one in saml.go) and the site that serves the mail templates.
 package fixtures
 
 import (
@@ -6,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -189,16 +189,6 @@ func randID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// SAML serves the metadata of a SAML identity provider with its signing certificate.
-func SAML(baseURL string, cert *x509.Certificate) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /metadata", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/samlmetadata+xml")
-		fmt.Fprintf(w, metadata, baseURL, base64.StdEncoding.EncodeToString(cert.Raw), baseURL)
-	})
-	return mux
-}
-
 // MagicLinkTemplate is the magic link mail body that supabase/auth fetches
 // (GOTRUE_MAILER_TEMPLATES_MAGIC_LINK). Unlike the default body it carries the
 // 6-digit code, so the email OTP can be read from the raw message.
@@ -216,16 +206,6 @@ func Site() http.Handler {
 	})
 	return mux
 }
-
-const metadata = `<?xml version="1.0" encoding="UTF-8"?>
-<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="%s/metadata">
-  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
-    <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
-    <md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat>
-    <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="%s/sso"/>
-  </md:IDPSSODescriptor>
-</md:EntityDescriptor>
-`
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")

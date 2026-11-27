@@ -18,6 +18,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	samlKey, err := x509.ParsePKCS8PrivateKey(readPEM("/keys/idp-saml.key"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	cert, err := x509.ParseCertificate(readPEM("/keys/idp-saml.crt"))
 	if err != nil {
 		log.Fatal(err)
@@ -27,7 +31,7 @@ func main() {
 		log.Fatal(http.ListenAndServeTLS(":59000", "/keys/idp-oidc-tls.crt", "/keys/idp-oidc-tls.key", oidc))
 	}()
 	go func() { log.Fatal(http.ListenAndServe(":53000", fixtures.Site())) }()
-	log.Fatal(http.ListenAndServe(":59001", fixtures.SAML("http://idp.sello.test:59001", cert)))
+	log.Fatal(http.ListenAndServe(":59001", fixtures.SAML("http://idp.sello.test:59001", samlKey.(*rsa.PrivateKey), cert)))
 }
 
 func readPEM(path string) []byte {

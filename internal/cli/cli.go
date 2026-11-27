@@ -20,23 +20,26 @@ import (
 	"github.com/CesarManzoCode/sello/internal/suites/pkce"
 	"github.com/CesarManzoCode/sello/internal/suites/redirect"
 	"github.com/CesarManzoCode/sello/internal/suites/rp"
+	"github.com/CesarManzoCode/sello/internal/suites/saml"
 )
 
 // suites are the protocol suites of sello suite <name>.
 var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) error{
-	"authcode": authcode.Run,
-	"email":    email.Run,
-	"idtoken":  idtoken.Run,
-	"jwt":      jwt.Run,
-	"pkce":     pkce.Run,
-	"redirect": redirect.Run,
-	"rp-oidc":  rp.Run,
+	"authcode":    authcode.Run,
+	"email":       email.Run,
+	"idtoken":     idtoken.Run,
+	"jwt":         jwt.Run,
+	"pkce":        pkce.Run,
+	"redirect":    redirect.Run,
+	"rp-oidc":     rp.Run,
+	"saml":        saml.Run,
+	"saml-replay": saml.RunReplay,
 }
 
 const usage = `usage:
   sello up [--version vX]
   sello down
-  sello suite <authcode|email|idtoken|jwt|pkce|redirect|rp-oidc> [--out DIR]
+  sello suite <authcode|email|idtoken|jwt|pkce|redirect|rp-oidc|saml|saml-replay> [--out DIR]
   sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello reduce <run-dir> --out <finding-dir>
