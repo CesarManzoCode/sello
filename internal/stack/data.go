@@ -74,13 +74,23 @@ func AdminToken() (string, error) {
 
 // JWTKey is the RSA key the bench signs its JWTs with (deploy/keys/jwt.key).
 func JWTKey() (*rsa.PrivateKey, error) {
-	data, err := sello.Files.ReadFile("deploy/keys/jwt.key")
+	return rsaKey("deploy/keys/jwt.key")
+}
+
+// IDPOIDCKey is the RSA key the OIDC fixtures sign ID tokens with
+// (deploy/keys/idp-oidc.key); the fixtures publish its public half in the JWKS.
+func IDPOIDCKey() (*rsa.PrivateKey, error) {
+	return rsaKey("deploy/keys/idp-oidc.key")
+}
+
+func rsaKey(path string) (*rsa.PrivateKey, error) {
+	data, err := sello.Files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	block, _ := pem.Decode(data)
 	if block == nil {
-		return nil, errors.New("deploy/keys/jwt.key: no PEM block")
+		return nil, errors.New(path + ": no PEM block")
 	}
 	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
@@ -88,7 +98,7 @@ func JWTKey() (*rsa.PrivateKey, error) {
 	}
 	key, ok := parsed.(*rsa.PrivateKey)
 	if !ok {
-		return nil, errors.New("deploy/keys/jwt.key: not an RSA key")
+		return nil, errors.New(path + ": not an RSA key")
 	}
 	return key, nil
 }

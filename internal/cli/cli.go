@@ -19,6 +19,7 @@ import (
 	"github.com/CesarManzoCode/sello/internal/suites/jwt"
 	"github.com/CesarManzoCode/sello/internal/suites/pkce"
 	"github.com/CesarManzoCode/sello/internal/suites/redirect"
+	"github.com/CesarManzoCode/sello/internal/suites/rp"
 )
 
 // suites are the protocol suites of sello suite <name>.
@@ -29,17 +30,18 @@ var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) er
 	"jwt":      jwt.Run,
 	"pkce":     pkce.Run,
 	"redirect": redirect.Run,
+	"rp-oidc":  rp.Run,
 }
 
 const usage = `usage:
   sello up [--version vX]
   sello down
-  sello suite <authcode|email|idtoken|jwt|pkce|redirect> [--out DIR]
+  sello suite <authcode|email|idtoken|jwt|pkce|redirect|rp-oidc> [--out DIR]
   sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello reduce <run-dir> --out <finding-dir>
   sello repro <finding-dir> --k K
-  sello regress <ghsa-3529|ant-cgr7y3j8|ant-ct4zxp4z> [--version vX] [--out DIR]
+  sello regress <ghsa-3529|ant-cgr7y3j8|ant-ct4zxp4z|ghsa-v36f> [--version vX] [--out DIR]
   sello norms fetch|extract
   sello trace
 `

@@ -2,37 +2,191 @@
 package fixtures
 
 import (
+	"crypto"
+	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
+	"sync"
+	"time"
 )
 
-// OIDC serves the discovery document and the JWKS of an OIDC provider.
-func OIDC(issuer string, key *rsa.PublicKey, kid string) http.Handler {
+// OIDC serves a minimal OIDC identity provider: discovery, JWKS, authorize and
+// token, plus POST /control that fixes, for the next authorize+token exchange,
+// one manipulation and the subject email the token will carry. The
+// manipulations are the ones the rp-oidc suite drives: state-alterado,
+// nonce-ausente, nonce-distinto, iss-ajeno, aud-ajeno, or "" for none. issuer
+// is the HTTPS base URL the provider is reached at.
+func OIDC(issuer string, key *rsa.PrivateKey, kid string) http.Handler {
+	idp := &oidcIDP{issuer: issuer, key: key, kid: kid, flows: map[string]oidcFlow{}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{
-			"issuer":                                issuer,
-			"authorization_endpoint":                issuer + "/authorize",
-			"token_endpoint":                        issuer + "/token",
-			"jwks_uri":                              issuer + "/jwks",
-			"response_types_supported":              []string{"code"},
-			"subject_types_supported":               []string{"public"},
-			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
-	})
-	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
-		b64 := base64.RawURLEncoding.EncodeToString
-		writeJSON(w, map[string]any{"keys": []map[string]string{{
-			"kty": "RSA", "use": "sig", "alg": "RS256", "kid": kid,
-			"n": b64(key.N.Bytes()), "e": b64(big.NewInt(int64(key.E)).Bytes()),
-		}}})
-	})
+	mux.HandleFunc("GET /.well-known/openid-configuration", idp.discovery)
+	mux.HandleFunc("GET /jwks", idp.jwks)
+	mux.HandleFunc("POST /control", idp.control)
+	mux.HandleFunc("GET /authorize", idp.authorize)
+	mux.HandleFunc("POST /token", idp.token)
 	return mux
+}
+
+// oidcControl is the manipulation and subject email of the next exchange.
+type oidcControl struct {
+	Manipulation string `json:"manipulation"`
+	Email        string `json:"email"`
+}
+
+// oidcFlow is the state an authorize request leaves for its token request,
+// keyed by the authorization code.
+type oidcFlow struct {
+	clientID, nonce, email, manipulation string
+}
+
+type oidcIDP struct {
+	issuer string
+	key    *rsa.PrivateKey
+	kid    string
+
+	mu    sync.Mutex
+	next  oidcControl
+	flows map[string]oidcFlow
+}
+
+func (s *oidcIDP) discovery(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{
+		"issuer":                                s.issuer,
+		"authorization_endpoint":                s.issuer + "/authorize",
+		"token_endpoint":                        s.issuer + "/token",
+		"jwks_uri":                              s.issuer + "/jwks",
+		"response_types_supported":              []string{"code"},
+		"subject_types_supported":               []string{"public"},
+		"id_token_signing_alg_values_supported": []string{"RS256"},
+	})
+}
+
+func (s *oidcIDP) jwks(w http.ResponseWriter, r *http.Request) {
+	b64 := base64.RawURLEncoding.EncodeToString
+	pub := &s.key.PublicKey
+	writeJSON(w, map[string]any{"keys": []map[string]string{{
+		"kty": "RSA", "use": "sig", "alg": "RS256", "kid": s.kid,
+		"n": b64(pub.N.Bytes()), "e": b64(big.NewInt(int64(pub.E)).Bytes()),
+	}}})
+}
+
+// control fixes the manipulation and subject email of the next exchange.
+func (s *oidcIDP) control(w http.ResponseWriter, r *http.Request) {
+	var c oidcControl
+	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	s.next = c
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusOK)
+}
+
+// authorize consumes the pending control, records the flow keyed by a fresh
+// code and redirects to redirect_uri with that code and the state, which it
+// alters for state-alterado.
+func (s *oidcIDP) authorize(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	code := randID()
+	s.mu.Lock()
+	c := s.next
+	s.next = oidcControl{}
+	s.flows[code] = oidcFlow{clientID: q.Get("client_id"), nonce: q.Get("nonce"), email: c.Email, manipulation: c.Manipulation}
+	s.mu.Unlock()
+
+	state := q.Get("state")
+	if c.Manipulation == "state-alterado" {
+		state += "-tampered"
+	}
+	u, err := url.Parse(q.Get("redirect_uri"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	rq := u.Query()
+	rq.Set("code", code)
+	rq.Set("state", state)
+	u.RawQuery = rq.Encode()
+	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+// token returns the ID token of the flow of code, with the manipulation of the
+// authorize request applied to iss, aud and nonce.
+func (s *oidcIDP) token(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	f, ok := s.flows[r.FormValue("code")]
+	delete(s.flows, r.FormValue("code"))
+	s.mu.Unlock()
+	if !ok {
+		http.Error(w, "unknown code", http.StatusBadRequest)
+		return
+	}
+
+	iss := s.issuer
+	if f.manipulation == "iss-ajeno" {
+		iss = "https://evil.sello.test"
+	}
+	aud := f.clientID
+	if f.manipulation == "aud-ajeno" {
+		aud = "sello-rp-unexpected-aud"
+	}
+	now := time.Now()
+	claims := map[string]any{
+		"iss": iss, "aud": aud, "sub": "sello-rp-" + f.email,
+		"email": f.email, "email_verified": true,
+		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+	}
+	switch f.manipulation {
+	case "nonce-ausente":
+		// omit the nonce claim
+	case "nonce-distinto":
+		claims["nonce"] = f.nonce + "-distinto"
+	default:
+		if f.nonce != "" {
+			claims["nonce"] = f.nonce
+		}
+	}
+	idToken, err := SignRS256(s.key, s.kid, claims)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"access_token": "sello-rp-fixture-access", "token_type": "bearer", "expires_in": 3600, "id_token": idToken})
+}
+
+// SignRS256 signs claims as a compact JWS with RS256 and the given kid.
+func SignRS256(key *rsa.PrivateKey, kid string, claims map[string]any) (string, error) {
+	b64 := base64.RawURLEncoding.EncodeToString
+	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": kid})
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	signing := b64(header) + "." + b64(payload)
+	sum := sha256.Sum256([]byte(signing))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", err
+	}
+	return signing + "." + b64(sig), nil
+}
+
+func randID() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 // SAML serves the metadata of a SAML identity provider with its signing certificate.

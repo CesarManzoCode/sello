@@ -4,6 +4,8 @@ package stack
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CesarManzoCode/sello"
@@ -58,15 +61,40 @@ func Env(version, hash string, rt int) []string {
 	return []string{"SELLO_AUTH_TAG=" + version, "SELLO_FIXTURES_TAG=" + hash, fmt.Sprintf("SELLO_RT_VERSION=%d", rt)}
 }
 
-// Client resolves every *.sello.test name to 127.0.0.1.
+// Client resolves every *.sello.test name to 127.0.0.1 and trusts the OIDC
+// fixtures TLS certificate (deploy/keys/idp-oidc-tls.crt), which idp.sello.test
+// serves over HTTPS.
 func Client() *http.Client {
 	var d net.Dialer
 	return &http.Client{
 		Timeout: 10 * time.Second,
-		Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return d.DialContext(ctx, network, dialAddr(addr))
-		}},
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return d.DialContext(ctx, network, dialAddr(addr))
+			},
+			TLSClientConfig: &tls.Config{RootCAs: idpRootCAs()},
+		},
 	}
+}
+
+var idpRoots struct {
+	sync.Once
+	pool *x509.CertPool
+}
+
+// idpRootCAs is the system pool plus the OIDC fixtures certificate.
+func idpRootCAs() *x509.CertPool {
+	idpRoots.Do(func() {
+		pool, _ := x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if data, err := sello.Files.ReadFile("deploy/keys/idp-oidc-tls.crt"); err == nil {
+			pool.AppendCertsFromPEM(data)
+		}
+		idpRoots.pool = pool
+	})
+	return idpRoots.pool
 }
 
 func dialAddr(addr string) string {

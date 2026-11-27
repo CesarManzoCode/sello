@@ -6,5 +6,6 @@
 | --- | --- |
 | `jwt.key` | Firma RS256 de los JWT de supabase/auth; su JWK (`kid` `sello-test-jwt`) va en `GOTRUE_JWT_KEYS` de `deploy/auth.env` |
 | `saml-sp.key`, `saml-sp.crt` | Clave y certificado de supabase/auth como SP SAML |
-| `idp-oidc.key` | Firma del IdP OIDC de fixtures (JWKS en `http://idp.sello.test:59000/jwks`) |
+| `idp-oidc.key` | Firma del IdP OIDC de fixtures (JWKS en `https://idp.sello.test:59000/jwks`) |
+| `idp-oidc-tls.crt`, `idp-oidc-tls.key` | Certificado TLS autofirmado (SAN `idp.sello.test`) con el que el IdP OIDC de fixtures sirve HTTPS en 59000; auth lo confía con `SSL_CERT_FILE` (ADR 0010) |
 | `idp-saml.key`, `idp-saml.crt` | Clave y certificado del IdP SAML de fixtures (metadata en `http://idp.sello.test:59001/metadata`) |
