@@ -277,3 +277,46 @@ func (p *Program) Steps() []Step {
 	}
 	return out
 }
+
+// Keep returns a copy of p with only the steps whose op is in ops; op ids do
+// not change. A group left empty is dropped and its wait carried to the next
+// kept group. It fails if a kept step uses the token, session or factor of a
+// dropped op.
+func (p *Program) Keep(ops []int) (*Program, error) {
+	keep := map[int]bool{}
+	for _, op := range ops {
+		keep[op] = true
+	}
+	q := *p
+	q.Groups = nil
+	var wait time.Duration
+	for _, g := range p.Groups {
+		wait += g.Wait
+		var steps []Step
+		for _, s := range g.Steps {
+			if !keep[s.Op] {
+				continue
+			}
+			var uses []int
+			switch {
+			case s.Kind == "refresh" || s.NoiseOp == "refresh":
+				uses = []int{s.Token.Op}
+			case s.Kind == "mfa_verify":
+				uses = []int{s.Session, s.Factor}
+			case s.Kind == "logout" || s.Kind == "password" || s.Kind == "mfa_enroll":
+				uses = []int{s.Session}
+			}
+			for _, u := range uses {
+				if !keep[u] {
+					return nil, fmt.Errorf("op %d uses dropped op %d", s.Op, u)
+				}
+			}
+			steps = append(steps, s)
+		}
+		if len(steps) > 0 {
+			q.Groups = append(q.Groups, Group{Wait: wait, Steps: steps})
+			wait = 0
+		}
+	}
+	return &q, nil
+}

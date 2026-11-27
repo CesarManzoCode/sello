@@ -31,12 +31,13 @@ type runner struct {
 	rec  *httprec.Recorder
 	p    *Program
 	recs []history.Record
-	outs []outcome // indexed by op id
+	pos  map[int]int // op id -> index in recs
+	outs []outcome   // indexed by op id
 }
 
 // Run creates the users of p through the admin API and executes its groups
 // against the bench, recording every exchange in rec. It returns one record
-// per step in op order. An error means the bench could not be driven: a
+// per step in op order; p may hold only some ops (Program.Keep). An error means the bench could not be driven: a
 // transport failure, or a setup operation (user creation, login, factor
 // enrollment) that did not succeed.
 func Run(ctx context.Context, p *Program, rec *httprec.Recorder) ([]history.Record, error) {
@@ -45,7 +46,12 @@ func Run(ctx context.Context, p *Program, rec *httprec.Recorder) ([]history.Reco
 		return nil, err
 	}
 	steps := p.Steps()
-	r := &runner{rec: rec, p: p, recs: make([]history.Record, len(steps)), outs: make([]outcome, len(steps)+1)}
+	r := &runner{rec: rec, p: p, recs: make([]history.Record, len(steps)), pos: map[int]int{}}
+	last := 0
+	for i, s := range steps {
+		r.pos[s.Op], last = i, max(last, s.Op)
+	}
+	r.outs = make([]outcome, last+1)
 	for _, u := range []User{p.Victim, p.Noise} {
 		resp, err := r.call(ctx, setupClient, http.MethodPost, "/admin/users", "Bearer "+admin,
 			map[string]any{"email": u.Email, "password": u.Password, "email_confirm": true})
@@ -178,7 +184,7 @@ func (r *runner) step(ctx context.Context, s Step) error {
 		return fmt.Errorf("op %d (%s %s): status %d: %s", s.Op, s.Client, kind, last.Status, last.Body)
 	}
 	r.outs[s.Op] = out
-	r.recs[s.Op-1] = h
+	r.recs[r.pos[s.Op]] = h
 	return nil
 }
 

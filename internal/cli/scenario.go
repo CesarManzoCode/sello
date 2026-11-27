@@ -41,7 +41,8 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 		return 2
 	}
 	name := args[1]
-	if _, err := gen.Generate(name, *seed, *n); err != nil {
+	prog, err := gen.Generate(name, *seed, *n)
+	if err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return 2
 	}
@@ -51,7 +52,7 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	}
 	command := strings.Join(args, " ")
 	if !repeat {
-		code, line, dir := runOnce(ctx, command, name, *seed, *n, *rt, *version, *out, stdout, stderr)
+		code, line, dir := runOnce(ctx, command, prog, *rt, *version, *out, stdout, stderr)
 		if code != 2 {
 			fmt.Fprintln(stdout, line)
 		}
@@ -65,7 +66,7 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	}
 	code, lines := 0, map[string]bool{}
 	for i := 1; i <= *k; i++ {
-		c, line, _ := runOnce(ctx, command, name, *seed, *n, *rt, *version, filepath.Join(rep.Dir, fmt.Sprintf("run-%d", i)), stdout, stderr)
+		c, line, _ := runOnce(ctx, command, prog, *rt, *version, filepath.Join(rep.Dir, fmt.Sprintf("run-%d", i)), stdout, stderr)
 		if c == 2 {
 			code = 2
 			break
@@ -84,11 +85,11 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	return code
 }
 
-// runOnce empties the auth data tables, runs the program of name and seed,
-// reads Postgres and writes http.jsonl, history.jsonl, db.json, verdict.txt
+// runOnce empties the auth data tables, runs prog, reads Postgres and writes http.jsonl, history.jsonl, db.json, verdict.txt
 // and meta.json in out. It exits 0 only if both verdict lines are OK, and
 // returns the exit code, line 1 of verdict.txt and the run directory.
-func runOnce(ctx context.Context, command, name string, seed uint64, n, rt int, version, out string, stdout, stderr io.Writer) (int, string, string) {
+func runOnce(ctx context.Context, command string, prog *gen.Program, rt int, version, out string, stdout, stderr io.Writer) (int, string, string) {
+	seed := prog.Seed
 	rep, err := report.Open(command, "run", out, version, &seed, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
@@ -96,10 +97,6 @@ func runOnce(ctx context.Context, command, name string, seed uint64, n, rt int, 
 	}
 	code, line := 2, ""
 	err = func() error {
-		prog, err := gen.Generate(name, seed, n)
-		if err != nil {
-			return err
-		}
 		rec, err := httprec.New(filepath.Join(rep.Dir, "http.jsonl"))
 		if err != nil {
 			return err
@@ -120,7 +117,7 @@ func runOnce(ctx context.Context, command, name string, seed uint64, n, rt int, 
 		if err := history.Write(filepath.Join(rep.Dir, "history.jsonl"), recs); err != nil {
 			return err
 		}
-		db, err := dbobs.Read(sctx, name == "mfa-refresh")
+		db, err := dbobs.Read(sctx, prog.Scenario == "mfa-refresh")
 		if err != nil {
 			return err
 		}
