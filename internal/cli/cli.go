@@ -8,13 +8,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 
+	"github.com/CesarManzoCode/sello/internal/httprec"
+	"github.com/CesarManzoCode/sello/internal/report"
 	"github.com/CesarManzoCode/sello/internal/stack"
+	"github.com/CesarManzoCode/sello/internal/suites/email"
 )
 
 const usage = `usage:
   sello up [--version vX]
   sello down
+  sello suite email [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -38,6 +43,13 @@ func Main(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return done(stack.Down(ctx, stderr), stdout, stderr, "down")
+	case "suite":
+		out := fl.String("out", "", "run directory")
+		if len(args) < 2 || args[1] != "email" || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		return suiteEmail(ctx, *out, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2
@@ -51,4 +63,37 @@ func done(err error, stdout, stderr io.Writer, what string) int {
 		fmt.Fprintf(stdout, "sello: %s ok\n", what)
 	}
 	return stack.ExitCode(err)
+}
+
+func suiteEmail(ctx context.Context, out string, stdout, stderr io.Writer) int {
+	if err := stack.Up(ctx, stack.DefaultVersion, stderr); err != nil {
+		fmt.Fprintf(stderr, "sello: %v\n", err)
+		return stack.ExitCode(err)
+	}
+	rep, err := report.Open("suite email", "suite-email", out, stack.DefaultVersion, nil, stdout)
+	if err != nil {
+		fmt.Fprintf(stderr, "sello: %v\n", err)
+		return 2
+	}
+	rec, err := httprec.New(filepath.Join(rep.Dir, "http.jsonl"))
+	if err != nil {
+		fmt.Fprintf(stderr, "sello: %v\n", err)
+		return 2
+	}
+	runErr := email.Run(ctx, rec, rep)
+	code := rep.Code()
+	if runErr != nil {
+		fmt.Fprintf(stderr, "sello: suite email: %v\n", runErr)
+		code = 2
+	}
+	if err := rec.Close(); err != nil {
+		fmt.Fprintf(stderr, "sello: %v\n", err)
+		code = 2
+	}
+	if err := rep.Close(code); err != nil {
+		fmt.Fprintf(stderr, "sello: %v\n", err)
+		return 2
+	}
+	fmt.Fprintf(stdout, "sello: run in %s\n", rep.Dir)
+	return code
 }

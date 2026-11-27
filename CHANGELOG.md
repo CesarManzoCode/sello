@@ -7,6 +7,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Añadido
 
 - Fundación del proyecto: contrato del sistema con sus decisiones cerradas (`vault/CONTRACT.md`), investigación con fuentes y revisiones fijadas (`vault/RESEARCH.md`), comando único de chequeo (`make check`) y CI que lo corre.
+- `sello suite email`: contraseña errónea, magic link y OTP de correo (primer uso, segundo uso y vencido) contra el banco, con el enlace y el código leídos del mensaje crudo de Mailpit; cada corrida deja `http.jsonl` con todos los intercambios HTTP, `report.txt` y `meta.json`.
 
 ### Decisiones
 

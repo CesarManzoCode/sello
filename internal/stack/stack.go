@@ -80,13 +80,16 @@ type bench struct {
 }
 
 // Up starts the bench with the given supabase/auth tag ("" for the default)
-// unless it already answers /health with that tag, and waits for /health 200.
+// unless it already answers /health with that tag and runs the fixtures image
+// of the current embedded files (so a change in deploy/ recreates it), and
+// waits for /health 200.
 func Up(ctx context.Context, version string, log io.Writer) error {
 	b, err := open(version, log)
 	if err != nil {
 		return err
 	}
-	if b.healthy(ctx) && b.checkImage(ctx) == nil {
+	if b.healthy(ctx) && b.checkImage(ctx, "auth", "supabase/auth:"+b.version) == nil &&
+		b.checkImage(ctx, "fixtures", "sello/fixtures:"+b.hash) == nil {
 		return nil
 	}
 	if err := b.buildFixtures(ctx); err != nil {
@@ -106,7 +109,7 @@ func Up(ctx context.Context, version string, log io.Writer) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return b.checkImage(ctx)
+	return b.checkImage(ctx, "auth", "supabase/auth:"+b.version)
 }
 
 // Down stops and removes the bench.
@@ -225,17 +228,16 @@ func (b *bench) healthy(ctx context.Context) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func (b *bench) checkImage(ctx context.Context) error {
+func (b *bench) checkImage(ctx context.Context, service, want string) error {
 	out, err := exec.CommandContext(ctx, "docker", "ps",
 		"--filter", "label=com.docker.compose.project="+project,
-		"--filter", "label=com.docker.compose.service=auth",
+		"--filter", "label=com.docker.compose.service="+service,
 		"--format", "{{.Image}}").Output()
 	if err != nil {
 		return fmt.Errorf("docker ps: %w", err)
 	}
-	want := "supabase/auth:" + b.version
 	if got := strings.TrimSpace(string(out)); got != want {
-		return fmt.Errorf("auth container runs image %q, want %q", got, want)
+		return fmt.Errorf("%s container runs image %q, want %q", service, got, want)
 	}
 	return nil
 }

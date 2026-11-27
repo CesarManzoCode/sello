@@ -45,6 +45,24 @@ func SAML(baseURL string, cert *x509.Certificate) http.Handler {
 	return mux
 }
 
+// MagicLinkTemplate is the magic link mail body that supabase/auth fetches
+// (GOTRUE_MAILER_TEMPLATES_MAGIC_LINK). Unlike the default body it carries the
+// 6-digit code, so the email OTP can be read from the raw message.
+const MagicLinkTemplate = `<h2>Your sign-in link</h2>
+<p><a href="{{ .ConfirmationURL }}">Sign in</a></p>
+<p>Code: {{ .Token }}</p>
+`
+
+// Site serves what supabase/auth fetches from SITE_URL: the mail templates.
+func Site() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /templates/magic-link.html", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, MagicLinkTemplate)
+	})
+	return mux
+}
+
 const metadata = `<?xml version="1.0" encoding="UTF-8"?>
 <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="%s/metadata">
   <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">

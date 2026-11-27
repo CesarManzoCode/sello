@@ -1,4 +1,5 @@
-// Command fixtures runs the bench identity providers: OIDC on 59000 and SAML on 59001.
+// Command fixtures runs the bench identity providers, OIDC on 59000 and SAML on
+// 59001, and the site on 53000.
 package main
 
 import (
@@ -24,6 +25,7 @@ func main() {
 	}
 	oidc := fixtures.OIDC("http://idp.sello.test:59000", &k.(*rsa.PrivateKey).PublicKey, "sello-test-idp-oidc")
 	go func() { log.Fatal(http.ListenAndServe(":59000", oidc)) }()
+	go func() { log.Fatal(http.ListenAndServe(":53000", fixtures.Site())) }()
 	log.Fatal(http.ListenAndServe(":59001", fixtures.SAML("http://idp.sello.test:59001", cert)))
 }
 
