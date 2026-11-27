@@ -136,3 +136,11 @@ Verificado el 2026-11-26 en el código del tag indicado (`gh api repos/<repo>/co
 - [hecho] `internal/storage/sql.go:3` (`UpdateOnly`) y `internal/storage/dial.go:412` de v2.199.0: `UpdateOnly` siempre deja `updated_at` entre las columnas escritas, y gobuffalo/pop v6.1.1 (`go.mod` del tag, `executors.go:447` del tag `v6.1.1`) lo fija a la hora actual; por eso en v1 cada revocación o reúso aceptado de un token reinicia su ventana.
 - [hecho] `internal/api/logout.go:28-64` de v2.199.0: `scope` vacío o `global` llama `models.Logout` (borra todas las sesiones del usuario, `sessions.go:364`), `local` llama `LogoutSession` (`sessions.go:369`) y `others` llama `LogoutAllExceptMe` (`sessions.go:374`); otro valor responde 400 `validation_failed`. `internal/models/user.go:519-525`: el cambio de contraseña sin sesión llama `Logout` y con sesión `LogoutAllExceptMe`.
 - [hecho] `updateMFASessionAndClaims` (`internal/api/token.go:377-468` de v2.199.0): en v2 el contador salta 2 (`token.go:417`); en v1 se hace `GrantRefreshTokenSwap` sobre `FindTokenBySessionID` (`token.go:432-437`), el token no revocado más antiguo de la sesión (`refresh_token.go:113`, condición `revoked = false` agregada por `87480005`). Tras verificar TOTP se borran las demás sesiones del usuario con AAL menor que aal2 y sin cliente OAuth (`internal/api/mfa.go:732`, `sessions.go:359-360`). El access token toma el AAL de la sesión (`service.go:598-603`, `sessions.go:390-417`).
+
+## 11. Historial y comprobador (K1, mini sprint k1-04)
+
+Verificado el 2026-11-26 en esta máquina (`go doc`, Go 1.27.4) y en el código del tag indicado (`gh api repos/<repo>/contents/<ruta>?ref=<tag>`).
+
+- [hecho] `go doc encoding/json.Marshal`: las claves de un mapa se ordenan al codificarlo; por eso la huella del estado del modelo (sha256 de su JSON) no depende del orden de iteración de los mapas.
+- [hecho] `go doc time.Time.MarshalJSON` / `UnmarshalJSON`: `time.Time` se escribe y se lee como cadena RFC 3339 con fracción de segundo, que es el formato de `t_invoke` y `t_complete`.
+- [hecho] supabase/auth v2.199.0, `internal/models/sessions.go:23-35`: `AuthenticatorAssuranceLevel.String()` da `aal1` y `aal2`; `result.aal` de `history.jsonl` usa esas cadenas.
