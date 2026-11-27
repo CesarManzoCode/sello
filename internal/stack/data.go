@@ -55,21 +55,9 @@ func Reset(ctx context.Context) error {
 // AdminToken signs a service_role JWT with the bench key (RS256, kid of
 // GOTRUE_JWT_KEYS in deploy/auth.env).
 func AdminToken() (string, error) {
-	data, err := sello.Files.ReadFile("deploy/keys/jwt.key")
+	key, err := JWTKey()
 	if err != nil {
 		return "", err
-	}
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return "", errors.New("deploy/keys/jwt.key: no PEM block")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return "", err
-	}
-	key, ok := parsed.(*rsa.PrivateKey)
-	if !ok {
-		return "", errors.New("deploy/keys/jwt.key: not an RSA key")
 	}
 	now := time.Now().Unix()
 	b64 := base64.RawURLEncoding.EncodeToString
@@ -82,4 +70,25 @@ func AdminToken() (string, error) {
 		return "", err
 	}
 	return signing + "." + b64(sig), nil
+}
+
+// JWTKey is the RSA key the bench signs its JWTs with (deploy/keys/jwt.key).
+func JWTKey() (*rsa.PrivateKey, error) {
+	data, err := sello.Files.ReadFile("deploy/keys/jwt.key")
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, errors.New("deploy/keys/jwt.key: no PEM block")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := parsed.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("deploy/keys/jwt.key: not an RSA key")
+	}
+	return key, nil
 }

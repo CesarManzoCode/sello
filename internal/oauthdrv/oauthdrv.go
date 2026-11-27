@@ -58,8 +58,18 @@ func Register(ctx context.Context, rec *httprec.Recorder, recClient, admin strin
 // Authorize asks GET /oauth/authorize for a code with a fresh S256 verifier
 // and approves it with Approve. The code is read from redirect_url.
 func (c *Client) Authorize(ctx context.Context, rec *httprec.Recorder, recClient, access string) (Grant, error) {
+	return c.AuthorizeWith(ctx, rec, recClient, access, nil)
+}
+
+// AuthorizeWith is Authorize with extra query parameters, such as scope and
+// nonce (authorize.go:91-101).
+func (c *Client) AuthorizeWith(ctx context.Context, rec *httprec.Recorder, recClient, access string, extra url.Values) (Grant, error) {
 	verifier := NewVerifier()
-	resp, err := Request(ctx, rec, recClient, c.Query(verifier))
+	q := c.Query(verifier)
+	for k, v := range extra {
+		q[k] = v
+	}
+	resp, err := Request(ctx, rec, recClient, q)
 	if err != nil {
 		return Grant{}, err
 	}

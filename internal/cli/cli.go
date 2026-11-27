@@ -15,6 +15,8 @@ import (
 	"github.com/CesarManzoCode/sello/internal/stack"
 	"github.com/CesarManzoCode/sello/internal/suites/authcode"
 	"github.com/CesarManzoCode/sello/internal/suites/email"
+	"github.com/CesarManzoCode/sello/internal/suites/idtoken"
+	"github.com/CesarManzoCode/sello/internal/suites/jwt"
 	"github.com/CesarManzoCode/sello/internal/suites/pkce"
 	"github.com/CesarManzoCode/sello/internal/suites/redirect"
 )
@@ -23,6 +25,8 @@ import (
 var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) error{
 	"authcode": authcode.Run,
 	"email":    email.Run,
+	"idtoken":  idtoken.Run,
+	"jwt":      jwt.Run,
 	"pkce":     pkce.Run,
 	"redirect": redirect.Run,
 }
@@ -30,7 +34,7 @@ var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) er
 const usage = `usage:
   sello up [--version vX]
   sello down
-  sello suite <authcode|email|pkce|redirect> [--out DIR]
+  sello suite <authcode|email|idtoken|jwt|pkce|redirect> [--out DIR]
   sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello reduce <run-dir> --out <finding-dir>
