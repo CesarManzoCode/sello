@@ -5,6 +5,12 @@ services:
     image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
     # The image's default command ("auth") applies the migrations and then serves.
     env_file: auth.env
+    # Refresh token algorithm (SecurityConfiguration.RefreshTokenAlgorithmVersion);
+    # environment wins over env_file. The label lets sello see the running value.
+    environment:
+      GOTRUE_SECURITY_REFRESH_TOKEN_ALGORITHM_VERSION: ${SELLO_RT_VERSION:-1}
+    labels:
+      sello.rt-version: ${SELLO_RT_VERSION:-1}
     depends_on:
       db:
         condition: service_healthy

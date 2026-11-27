@@ -20,13 +20,13 @@ import (
 	"github.com/CesarManzoCode/sello"
 )
 
-// dbURL is the bench Postgres as superuser (deploy/compose.yaml).
-const dbURL = "postgres://postgres:root@127.0.0.1:54329/postgres"
+// DBURL is the bench Postgres as superuser (deploy/compose.yaml).
+const DBURL = "postgres://postgres:root@127.0.0.1:54329/postgres"
 
 // Reset empties every data table of the auth schema with TRUNCATE ... CASCADE.
 // auth.schema_migrations, the only migrations table of supabase/auth, is kept.
 func Reset(ctx context.Context) error {
-	conn, err := pgx.Connect(ctx, dbURL)
+	conn, err := pgx.Connect(ctx, DBURL)
 	if err != nil {
 		return fmt.Errorf("postgres: %w", err)
 	}

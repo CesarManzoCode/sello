@@ -20,8 +20,8 @@ const usage = `usage:
   sello up [--version vX]
   sello down
   sello suite email [--out DIR]
-  sello run <scenario> --seed S [--n N] [--version vX] [--out DIR]
-  sello repeat <scenario> --seed S --k K [--n N] [--version vX] [--out DIR]
+  sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
+  sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -39,7 +39,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		if fl.Parse(args[1:]) != nil || fl.NArg() != 0 {
 			return 2
 		}
-		return done(stack.Up(ctx, *version, stderr), stdout, stderr, "up "+*version)
+		return done(stack.Up(ctx, *version, stack.DefaultRTVersion, stderr), stdout, stderr, "up "+*version)
 	case "down":
 		if fl.Parse(args[1:]) != nil || fl.NArg() != 0 {
 			return 2
@@ -70,7 +70,7 @@ func done(err error, stdout, stderr io.Writer, what string) int {
 }
 
 func suiteEmail(ctx context.Context, out string, stdout, stderr io.Writer) int {
-	if err := stack.Up(ctx, stack.DefaultVersion, stderr); err != nil {
+	if err := stack.Up(ctx, stack.DefaultVersion, stack.DefaultRTVersion, stderr); err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return stack.ExitCode(err)
 	}

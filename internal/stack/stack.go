@@ -23,6 +23,9 @@ import (
 // DefaultVersion is the supabase/auth tag of the bench.
 const DefaultVersion = "v2.199.0"
 
+// DefaultRTVersion is the refresh token algorithm of the bench (1 or 2).
+const DefaultRTVersion = 1
+
 const (
 	project       = "sello"
 	healthURL     = "http://auth.sello.test:9999/health"
@@ -48,11 +51,11 @@ func ExitCode(err error) int {
 }
 
 // Env returns the variables that compose.yaml interpolates.
-func Env(version, hash string) []string {
+func Env(version, hash string, rt int) []string {
 	if version == "" {
 		version = DefaultVersion
 	}
-	return []string{"SELLO_AUTH_TAG=" + version, "SELLO_FIXTURES_TAG=" + hash}
+	return []string{"SELLO_AUTH_TAG=" + version, "SELLO_FIXTURES_TAG=" + hash, fmt.Sprintf("SELLO_RT_VERSION=%d", rt)}
 }
 
 // Client resolves every *.sello.test name to 127.0.0.1.
@@ -76,27 +79,36 @@ func dialAddr(addr string) string {
 
 type bench struct {
 	dir, hash, version string
+	rt                 int
 	log                io.Writer
 }
 
 // Up starts the bench with the given supabase/auth tag ("" for the default)
-// unless it already answers /health with that tag and runs the fixtures image
-// of the current embedded files (so a change in deploy/ recreates it), and
-// waits for /health 200.
-func Up(ctx context.Context, version string, log io.Writer) error {
-	b, err := open(version, log)
+// and refresh token algorithm rt unless it already answers /health with that
+// tag and runs the fixtures image of the current embedded files (so a change
+// in deploy/ recreates it), and waits for /health 200. If only rt differs, it
+// recreates auth alone.
+func Up(ctx context.Context, version string, rt int, log io.Writer) error {
+	b, err := open(version, rt, log)
 	if err != nil {
 		return err
 	}
-	if b.healthy(ctx) && b.checkImage(ctx, "auth", "supabase/auth:"+b.version) == nil &&
-		b.checkImage(ctx, "fixtures", "sello/fixtures:"+b.hash) == nil {
-		return nil
-	}
-	if err := b.buildFixtures(ctx); err != nil {
-		return err
-	}
-	if err := b.compose(ctx, "up", "-d", "--force-recreate"); err != nil {
-		return err
+	rtWant := fmt.Sprint(b.rt)
+	if b.healthy(ctx) && b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version) == nil &&
+		b.check(ctx, "fixtures", "{{.Image}}", "sello/fixtures:"+b.hash) == nil {
+		if b.check(ctx, "auth", rtLabel, rtWant) == nil {
+			return nil
+		}
+		if err := b.compose(ctx, "up", "-d", "--no-deps", "--force-recreate", "auth"); err != nil {
+			return err
+		}
+	} else {
+		if err := b.buildFixtures(ctx); err != nil {
+			return err
+		}
+		if err := b.compose(ctx, "up", "-d", "--force-recreate"); err != nil {
+			return err
+		}
 	}
 	deadline := time.Now().Add(healthTimeout)
 	for !b.healthy(ctx) {
@@ -109,19 +121,25 @@ func Up(ctx context.Context, version string, log io.Writer) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return b.checkImage(ctx, "auth", "supabase/auth:"+b.version)
+	if err := b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version); err != nil {
+		return err
+	}
+	return b.check(ctx, "auth", rtLabel, rtWant)
 }
+
+// rtLabel reads the refresh token algorithm label of deploy/compose.yaml.
+const rtLabel = `{{.Label "sello.rt-version"}}`
 
 // Down stops and removes the bench.
 func Down(ctx context.Context, log io.Writer) error {
-	b, err := open("", log)
+	b, err := open("", DefaultRTVersion, log)
 	if err != nil {
 		return err
 	}
 	return b.compose(ctx, "down")
 }
 
-func open(version string, log io.Writer) (*bench, error) {
+func open(version string, rt int, log io.Writer) (*bench, error) {
 	if err := checkDocker(); err != nil {
 		return nil, err
 	}
@@ -132,7 +150,7 @@ func open(version string, log io.Writer) (*bench, error) {
 	if version == "" {
 		version = DefaultVersion
 	}
-	return &bench{dir: dir, hash: hash, version: version, log: log}, nil
+	return &bench{dir: dir, hash: hash, version: version, rt: rt, log: log}, nil
 }
 
 func checkDocker() error {
@@ -207,7 +225,7 @@ func (b *bench) buildFixtures(ctx context.Context) error {
 func (b *bench) compose(ctx context.Context, args ...string) error {
 	full := append([]string{"compose", "-p", project, "-f", filepath.Join(b.dir, "deploy", "compose.yaml")}, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
-	cmd.Env = append(os.Environ(), Env(b.version, b.hash)...)
+	cmd.Env = append(os.Environ(), Env(b.version, b.hash, b.rt)...)
 	cmd.Stdout, cmd.Stderr = b.log, b.log
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
@@ -228,16 +246,17 @@ func (b *bench) healthy(ctx context.Context) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func (b *bench) checkImage(ctx context.Context, service, want string) error {
+// check compares a docker ps --format field of the service container.
+func (b *bench) check(ctx context.Context, service, format, want string) error {
 	out, err := exec.CommandContext(ctx, "docker", "ps",
 		"--filter", "label=com.docker.compose.project="+project,
 		"--filter", "label=com.docker.compose.service="+service,
-		"--format", "{{.Image}}").Output()
+		"--format", format).Output()
 	if err != nil {
 		return fmt.Errorf("docker ps: %w", err)
 	}
 	if got := strings.TrimSpace(string(out)); got != want {
-		return fmt.Errorf("%s container runs image %q, want %q", service, got, want)
+		return fmt.Errorf("%s container has %s = %q, want %q", service, format, got, want)
 	}
 	return nil
 }

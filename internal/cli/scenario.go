@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CesarManzoCode/sello/internal/dbobs"
 	"github.com/CesarManzoCode/sello/internal/gen"
 	"github.com/CesarManzoCode/sello/internal/history"
 	"github.com/CesarManzoCode/sello/internal/httprec"
@@ -20,9 +21,6 @@ import (
 // scenarioTimeout is the maximum time of one scenario (contract §12).
 const scenarioTimeout = 120 * time.Second
 
-// dbLine is line 2 of verdict.txt until the Postgres comparison exists.
-const dbLine = "DB NO-EVALUADO"
-
 // scenario runs "sello run" and "sello repeat".
 func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stderr io.Writer) int {
 	out := fl.String("out", "", "run directory")
@@ -30,6 +28,7 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	n := fl.Int("n", gen.DefaultN, "concurrent clients")
 	version := fl.String("version", stack.DefaultVersion, "supabase/auth tag")
 	k := fl.Int("k", 0, "number of runs (repeat)")
+	rt := fl.Int("rt-version", stack.DefaultRTVersion, "refresh token algorithm (1 or 2)")
 	if len(args) < 2 || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -37,7 +36,7 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	set := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	repeat := args[0] == "repeat"
-	if !set["seed"] || set["k"] != repeat || (repeat && *k < 1) {
+	if !set["seed"] || set["k"] != repeat || (repeat && *k < 1) || (*rt != 1 && *rt != 2) {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
@@ -46,13 +45,13 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return 2
 	}
-	if err := stack.Up(ctx, *version, stderr); err != nil {
+	if err := stack.Up(ctx, *version, *rt, stderr); err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return stack.ExitCode(err)
 	}
 	command := strings.Join(args, " ")
 	if !repeat {
-		code, line, dir := runOnce(ctx, command, name, *seed, *n, *version, *out, stdout, stderr)
+		code, line, dir := runOnce(ctx, command, name, *seed, *n, *rt, *version, *out, stdout, stderr)
 		if code != 2 {
 			fmt.Fprintln(stdout, line)
 		}
@@ -66,7 +65,7 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	}
 	code, lines := 0, map[string]bool{}
 	for i := 1; i <= *k; i++ {
-		c, line, _ := runOnce(ctx, command, name, *seed, *n, *version, filepath.Join(rep.Dir, fmt.Sprintf("run-%d", i)), stdout, stderr)
+		c, line, _ := runOnce(ctx, command, name, *seed, *n, *rt, *version, filepath.Join(rep.Dir, fmt.Sprintf("run-%d", i)), stdout, stderr)
 		if c == 2 {
 			code = 2
 			break
@@ -86,9 +85,10 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 }
 
 // runOnce empties the auth data tables, runs the program of name and seed,
-// and writes http.jsonl, history.jsonl, verdict.txt and meta.json in out. It
+// reads Postgres and writes http.jsonl, history.jsonl, db.json, verdict.txt
+// and meta.json in out. It exits 0 only if both verdict lines are OK, and
 // returns the exit code, line 1 of verdict.txt and the run directory.
-func runOnce(ctx context.Context, command, name string, seed uint64, n int, version, out string, stdout, stderr io.Writer) (int, string, string) {
+func runOnce(ctx context.Context, command, name string, seed uint64, n, rt int, version, out string, stdout, stderr io.Writer) (int, string, string) {
 	rep, err := report.Open(command, "run", out, version, &seed, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
@@ -120,15 +120,32 @@ func runOnce(ctx context.Context, command, name string, seed uint64, n int, vers
 		if err := history.Write(filepath.Join(rep.Dir, "history.jsonl"), recs); err != nil {
 			return err
 		}
+		db, err := dbobs.Read(sctx, name == "mfa-refresh")
+		if err != nil {
+			return err
+		}
+		if err := dbobs.Write(filepath.Join(rep.Dir, "db.json"), db); err != nil {
+			return err
+		}
 		v, err := history.Check(recs, model.DefaultParams())
 		if err != nil {
 			return err
+		}
+		dbLine := dbobs.NoOrder
+		if v.OK {
+			skip := map[string]bool{}
+			for _, r := range recs {
+				if r.Kind == "noise" && r.Result.SessionID != "" {
+					skip[r.Result.SessionID] = true
+				}
+			}
+			dbLine = dbobs.Line(dbobs.Compare(db, v.Final, rt, skip))
 		}
 		if err := history.WriteVerdict(filepath.Join(rep.Dir, "verdict.txt"), v, dbLine); err != nil {
 			return err
 		}
 		line, code = v.Line(), 1
-		if v.OK {
+		if v.OK && dbLine == "DB OK" {
 			code = 0
 		}
 		return nil

@@ -12,10 +12,10 @@ import (
 )
 
 func TestEnv(t *testing.T) {
-	if got := Env("", "h1"); !slices.Equal(got, []string{"SELLO_AUTH_TAG=v2.199.0", "SELLO_FIXTURES_TAG=h1"}) {
+	if got := Env("", "h1", 1); !slices.Equal(got, []string{"SELLO_AUTH_TAG=v2.199.0", "SELLO_FIXTURES_TAG=h1", "SELLO_RT_VERSION=1"}) {
 		t.Fatalf("default: %v", got)
 	}
-	if got := Env("v2.193.0", "h1"); got[0] != "SELLO_AUTH_TAG=v2.193.0" {
+	if got := Env("v2.193.0", "h1", 2); got[0] != "SELLO_AUTH_TAG=v2.193.0" || got[2] != "SELLO_RT_VERSION=2" {
 		t.Fatalf("--version: %v", got)
 	}
 }
@@ -23,7 +23,7 @@ func TestEnv(t *testing.T) {
 func TestMissingDockerExits77(t *testing.T) {
 	defer func(f func(string) (string, error)) { lookPath = f }(lookPath)
 	lookPath = func(string) (string, error) { return "", errors.New("not found") }
-	if code := ExitCode(Up(context.Background(), "", io.Discard)); code != 77 {
+	if code := ExitCode(Up(context.Background(), "", DefaultRTVersion, io.Discard)); code != 77 {
 		t.Fatalf("up exit %d, want 77", code)
 	}
 	if code := ExitCode(Down(context.Background(), io.Discard)); code != 77 {
