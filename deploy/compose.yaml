@@ -1,0 +1,68 @@
+# sello bench. Compose project "sello"; every service has a *.sello.test name on
+# the "sello" network and publishes on 127.0.0.1 the port it listens on inside.
+services:
+  auth:
+    image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
+    # The image's default command ("auth") applies the migrations and then serves.
+    env_file: auth.env
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: on-failure
+    ports:
+      - "127.0.0.1:9999:9999"
+      - "127.0.0.1:9100:9100"
+    networks:
+      sello:
+        aliases:
+          - auth.sello.test
+
+  db:
+    image: postgres:15.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:54329:5432"
+    networks:
+      sello:
+        aliases:
+          - db.sello.test
+
+  mail:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:58025:8025"
+    networks:
+      sello:
+        aliases:
+          - mail.sello.test
+
+  fixtures:
+    image: sello/fixtures:${SELLO_FIXTURES_TAG:-dev}
+    pull_policy: never
+    ports:
+      - "127.0.0.1:59000:59000"
+      - "127.0.0.1:59001:59001"
+      - "127.0.0.1:53000:53000"
+    networks:
+      sello:
+        aliases:
+          - idp.sello.test
+          - consent.sello.test
+
+networks:
+  sello:
+    name: sello

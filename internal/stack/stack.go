@@ -1,0 +1,241 @@
+// Package stack brings the local bench up and down with Docker Compose.
+package stack
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/CesarManzoCode/sello"
+)
+
+// DefaultVersion is the supabase/auth tag of the bench.
+const DefaultVersion = "v2.199.0"
+
+const (
+	project       = "sello"
+	healthURL     = "http://auth.sello.test:9999/health"
+	healthTimeout = 3 * time.Minute
+)
+
+// ErrMissing reports an absent external dependency (Docker or Compose).
+var ErrMissing = errors.New("missing external dependency")
+
+// lookPath is replaced in tests.
+var lookPath = exec.LookPath
+
+// ExitCode maps an Up or Down error to the exit codes of the contract.
+func ExitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, ErrMissing):
+		return 77
+	default:
+		return 2
+	}
+}
+
+// Env returns the variables that compose.yaml interpolates.
+func Env(version, hash string) []string {
+	if version == "" {
+		version = DefaultVersion
+	}
+	return []string{"SELLO_AUTH_TAG=" + version, "SELLO_FIXTURES_TAG=" + hash}
+}
+
+// Client resolves every *.sello.test name to 127.0.0.1.
+func Client() *http.Client {
+	var d net.Dialer
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return d.DialContext(ctx, network, dialAddr(addr))
+		}},
+	}
+}
+
+func dialAddr(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil && strings.HasSuffix(host, ".sello.test") {
+		return net.JoinHostPort("127.0.0.1", port)
+	}
+	return addr
+}
+
+type bench struct {
+	dir, hash, version string
+	log                io.Writer
+}
+
+// Up starts the bench with the given supabase/auth tag ("" for the default)
+// unless it already answers /health with that tag, and waits for /health 200.
+func Up(ctx context.Context, version string, log io.Writer) error {
+	b, err := open(version, log)
+	if err != nil {
+		return err
+	}
+	if b.healthy(ctx) && b.checkImage(ctx) == nil {
+		return nil
+	}
+	if err := b.buildFixtures(ctx); err != nil {
+		return err
+	}
+	if err := b.compose(ctx, "up", "-d", "--force-recreate"); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(healthTimeout)
+	for !b.healthy(ctx) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s did not answer 200 within %s", healthURL, healthTimeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return b.checkImage(ctx)
+}
+
+// Down stops and removes the bench.
+func Down(ctx context.Context, log io.Writer) error {
+	b, err := open("", log)
+	if err != nil {
+		return err
+	}
+	return b.compose(ctx, "down")
+}
+
+func open(version string, log io.Writer) (*bench, error) {
+	if err := checkDocker(); err != nil {
+		return nil, err
+	}
+	dir, hash, err := extract()
+	if err != nil {
+		return nil, err
+	}
+	if version == "" {
+		version = DefaultVersion
+	}
+	return &bench{dir: dir, hash: hash, version: version, log: log}, nil
+}
+
+func checkDocker() error {
+	if _, err := lookPath("docker"); err != nil {
+		return fmt.Errorf("%w: docker: %v", ErrMissing, err)
+	}
+	if err := exec.Command("docker", "info", "--format", "{{.ServerVersion}}").Run(); err != nil {
+		return fmt.Errorf("%w: docker daemon: %v", ErrMissing, err)
+	}
+	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
+		return fmt.Errorf("%w: docker compose: %v", ErrMissing, err)
+	}
+	return nil
+}
+
+// extract writes the embedded files to <UserCacheDir>/sello/<hash>/ once.
+func extract() (dir, hash string, err error) {
+	h := sha256.New()
+	err = fs.WalkDir(sello.Files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := sello.Files.ReadFile(p)
+		fmt.Fprintf(h, "%s\x00%d\x00", p, len(data))
+		h.Write(data)
+		return err
+	})
+	if err != nil {
+		return "", "", err
+	}
+	hash = hex.EncodeToString(h.Sum(nil))[:12]
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", "", err
+	}
+	dir = filepath.Join(cache, "sello", hash)
+	if _, err := os.Stat(dir); err == nil {
+		return dir, hash, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return "", "", err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(dir), hash+".tmp-")
+	if err != nil {
+		return "", "", err
+	}
+	defer os.RemoveAll(tmp)
+	if err := os.CopyFS(tmp, sello.Files); err != nil {
+		return "", "", err
+	}
+	if err := os.Rename(tmp, dir); err != nil {
+		if _, statErr := os.Stat(dir); statErr != nil {
+			return "", "", err
+		}
+	}
+	return dir, hash, nil
+}
+
+func (b *bench) buildFixtures(ctx context.Context) error {
+	image := "sello/fixtures:" + b.hash
+	if exec.CommandContext(ctx, "docker", "image", "inspect", image).Run() == nil {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "docker", "build", "-t", image, "-f", filepath.Join(b.dir, "deploy", "fixtures.Dockerfile"), b.dir)
+	cmd.Stdout, cmd.Stderr = b.log, b.log
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker build %s: %w", image, err)
+	}
+	return nil
+}
+
+func (b *bench) compose(ctx context.Context, args ...string) error {
+	full := append([]string{"compose", "-p", project, "-f", filepath.Join(b.dir, "deploy", "compose.yaml")}, args...)
+	cmd := exec.CommandContext(ctx, "docker", full...)
+	cmd.Env = append(os.Environ(), Env(b.version, b.hash)...)
+	cmd.Stdout, cmd.Stderr = b.log, b.log
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+func (b *bench) healthy(ctx context.Context) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := Client().Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+func (b *bench) checkImage(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "docker", "ps",
+		"--filter", "label=com.docker.compose.project="+project,
+		"--filter", "label=com.docker.compose.service=auth",
+		"--format", "{{.Image}}").Output()
+	if err != nil {
+		return fmt.Errorf("docker ps: %w", err)
+	}
+	want := "supabase/auth:" + b.version
+	if got := strings.TrimSpace(string(out)); got != want {
+		return fmt.Errorf("auth container runs image %q, want %q", got, want)
+	}
+	return nil
+}

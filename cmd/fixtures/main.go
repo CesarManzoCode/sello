@@ -1,0 +1,40 @@
+// Command fixtures runs the bench identity providers: OIDC on 59000 and SAML on 59001.
+package main
+
+import (
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/CesarManzoCode/sello/internal/fixtures"
+)
+
+func main() {
+	key := readPEM("/keys/idp-oidc.key")
+	k, err := x509.ParsePKCS8PrivateKey(key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(readPEM("/keys/idp-saml.crt"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	oidc := fixtures.OIDC("http://idp.sello.test:59000", &k.(*rsa.PrivateKey).PublicKey, "sello-test-idp-oidc")
+	go func() { log.Fatal(http.ListenAndServe(":59000", oidc)) }()
+	log.Fatal(http.ListenAndServe(":59001", fixtures.SAML("http://idp.sello.test:59001", cert)))
+}
+
+func readPEM(path string) []byte {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	b, _ := pem.Decode(data)
+	if b == nil {
+		log.Fatalf("%s: no PEM block", path)
+	}
+	return b.Bytes
+}
