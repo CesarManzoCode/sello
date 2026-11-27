@@ -4,11 +4,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+## [k1] - 2026-11-27
+
+### Añadido
+
+- `sello up [--version vX]` y `sello down`: banco local en Docker Compose con `supabase/auth` v2.199.0, `postgres:15.20` en tmpfs, Mailpit v1.34.0 e IdP OIDC y SAML mínimos propios; los archivos de despliegue van embebidos en el binario.
+- `sello suite email`: contraseña errónea, magic link y OTP de correo (primer uso, segundo uso y vencido), con el enlace y el código leídos del mensaje crudo de Mailpit. Cada corrida deja `http.jsonl` con todos los intercambios HTTP, `report.txt` y `meta.json`.
+- Modelo de sesiones y refresh tokens con las reglas S1–S9 (un solo uso, ventana de reúso, padre, familia, logout, cambio de contraseña, AAL, código de autorización, sesión terminada), el mismo para refresh tokens v1 y v2.
+- Comprobador de historiales: busca un orden lineal compatible con el tiempo real que el modelo acepte e informa la primera violación con su operación y su regla.
+- `sello run <escenario> --seed S [--n N] [--rt-version 1|2] [--version vX]` y `sello repeat <escenario> --seed S --k K`: escenarios `refresh-race`, `logout-rotation`, `reuse-revoked`, `password-change`, `mfa-refresh` y `code-double-exchange`, generados desde la semilla con barrera de arranque y dos clientes de ruido. Cada corrida deja `http.jsonl`, `history.jsonl`, `db.json`, `verdict.txt` y `meta.json`.
+- Observación de Postgres tras cada escenario: `auth.sessions`, `auth.refresh_tokens` y `auth.mfa_amr_claims` se comparan con el estado final del modelo (`DB OK` o `DB DIFERENCIA`).
+- `sello reduce <dir-corrida> --out <dir-hallazgo>` y `sello repro <dir-hallazgo> --k K`: reducción ddmin de un historial violatorio a un paquete de hallazgo que se reproduce con un solo comando desde un directorio vacío; si no reproduce K de K queda `descartado`.
+- `sello regress <id> [--version vX]` con `ghsa-3529` (v2.163.0/v2.163.1), `ant-cgr7y3j8` y `ant-ct4zxp4z` (v2.193.0/v2.193.1), decididas desde la evidencia cruda.
+
+### Medido
+
+- `make check`: `selftest: passed=64 failed=0`. Los 12 criterios de salida de K1 pasan (detalle en el README).
+
+### Decisiones
+
+- El banco limita el pool de conexiones de supabase/auth a 50 (`GOTRUE_DB_MAX_POOL_SIZE=50`); su motivo y su alcance están en `LIMITATIONS.md`.
+- La regresión de ANT-2026-CT4ZXP4Z rota el refresh token en secuencia antes de verificar el MFA.
+
+## [k0] - 2026-11-26
+
 ### Añadido
 
 - Fundación del proyecto: contrato del sistema con sus decisiones cerradas (`vault/CONTRACT.md`), investigación con fuentes y revisiones fijadas (`vault/RESEARCH.md`), comando único de chequeo (`make check`) y CI que lo corre.
-- `sello suite email`: contraseña errónea, magic link y OTP de correo (primer uso, segundo uso y vencido) contra el banco, con el enlace y el código leídos del mensaje crudo de Mailpit; cada corrida deja `http.jsonl` con todos los intercambios HTTP, `report.txt` y `meta.json`.
-- `sello run <escenario> --seed S [--n N] [--version vX]` y `sello repeat <escenario> --seed S --k K`: escenarios `refresh-race`, `logout-rotation`, `reuse-revoked`, `password-change` y `mfa-refresh` generados desde la semilla, con barrera de arranque y dos clientes de ruido, sobre tablas de `auth` vaciadas antes de cada corrida; cada corrida deja `http.jsonl`, `history.jsonl`, `verdict.txt` (la comparación con Postgres todavía no se evalúa) y `meta.json`.
 
 ### Decisiones
 

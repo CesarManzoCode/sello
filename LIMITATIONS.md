@@ -15,7 +15,14 @@ Fuente única de lo que sello no demuestra. Ningún otro archivo repite estos l�
 - Kubernetes se aproxima con kind en local; no equivale a un clúster de producción.
 - El banco fija la expiración de OTP y enlaces de correo en 1 s (el mínimo que acepta v2.199.0) para probar `email.otp.vencido`; los casos de primer uso tienen que completarse dentro de ese segundo, y el segundo uso inmediato no distingue un código ya consumido de uno vencido, porque v2.199.0 responde `otp_expired` en ambos.
 - Las carreras se observan con 8 a 10 clientes concurrentes en una máquina de 12 núcleos; no ver una carrera no prueba que no exista.
+- El banco limita el pool de conexiones de supabase/auth a 50 (`GOTRUE_DB_MAX_POOL_SIZE=50`); el valor de fábrica es ilimitado. Todo resultado de k1 en adelante es con ese límite y no dice nada del comportamiento con el pool de fábrica.
+- `sello regress ant-ct4zxp4z` refresca R1→R2 en secuencia antes de verificar el MFA. Distingue v2.193.0 de v2.193.1 en ese orden; no prueba la variante en que la rotación compite con la verificación.
+- Cuando las referencias de tiempo de la documentación y de la implementación no coinciden para un reúso (último reescrito del token, último refresco de la sesión), el modelo acepta tanto el éxito como el rechazo; solo exige rechazo si el reúso queda fuera de las tres (ADR 0001).
+- El comprobador de historiales tiene un tope de 1 000 000 pares (operaciones ordenadas, estado) visitados por historial; un historial que lo supera da salida 2 y no veredicto (ADR 0002).
+- La reducción (ddmin, cada candidato con hasta 3 intentos) da un mínimo local, no el historial más corto posible; un candidato que no reprodujo en 3 intentos se descarta aunque pudiera reproducir con más.
+- `mfa-refresh` termina en la fase `atacante` y no tiene fase `posterior`, porque el modelo no exige rechazar el token AAL1 tras el MFA, solo que no devuelva aal2 (ADR 0003).
 
 ## Resultados negativos
 
-Ninguno registrado todavía.
+- Con el pool de conexiones de fábrica (ilimitado), `sello repeat refresh-race` con 8 clientes concurrentes no se pudo completar en k1: supabase/auth v2.199.0 respondió 500 `too many clients already` (SQLSTATE 53300) al superar las 100 conexiones de `postgres:15.20`. Por eso el banco fija el límite de 50.
+- En `sello regress ant-ct4zxp4z`, con la rotación R1→R2 en carrera con la verificación del MFA, el resultado fue inestable entre corridas; esa variante se abandonó por la rotación secuencial.
