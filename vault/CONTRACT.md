@@ -23,20 +23,20 @@ Alcance: servidor OAuth 2.1/OIDC y flujo PKCE propio, JWT/JWKS, SAML como SP, co
 
 - **Lenguaje.** Go 1.27.4 para el verificador (`cmd/sello`) y los fixtures (`cmd/fixtures`). Módulo `github.com/CesarManzoCode/sello`. Dependencias permitidas: `github.com/jackc/pgx/v5` v5.13.0, `github.com/russellhaering/goxmldsig` v1.6.1, `github.com/beevik/etree` v1.8.1, `github.com/prometheus/client_golang` v1.25.0, `github.com/lestrrat-go/jwx/v3` v3.4.0. Cualquier otra se justifica en el commit que la agrega.
 - **Paquetes.** `internal/cli` (subcomandos y códigos de salida), `internal/stack` (Compose, versiones, salud, reinicio de datos), `internal/httprec` (cliente HTTP que graba cada intercambio), `internal/report` (líneas de reporte y directorio de corrida), `internal/mail` (lectura del sumidero), `internal/oauthdrv` (cliente del servidor OAuth: registro de cliente, autorización, consentimiento, canje), `internal/model` (modelo de sesiones, sin E/S), `internal/history` (formato de historial y comprobador), `internal/gen` (generador de escenarios), `internal/dbobs` (observación de Postgres), `internal/reduce` (reducción, repetición y paquetes de hallazgo), `internal/regress` (advisories), `internal/norms` (descarga, extracción, cláusulas, aplicabilidad), `internal/trace` (registro de casos y trazabilidad), `internal/suites/<nombre>` (suites de protocolo), `internal/conformance`, `internal/metrics`, `internal/migrate`, `internal/k8s`, `internal/full` (corrida completa, memoria y modo sin red). Los tests van junto al código (`*_test.go`).
-- **Archivos de despliegue** en `deploy/`, embebidos en el binario con `go:embed` para que `sello` funcione desde cualquier directorio: `deploy/compose.yaml`, `deploy/auth.env` (configuración base de supabase/auth), `deploy/auth-<versión>.env` (solo lo que cambia en versiones viejas), `deploy/postgres/init.sql` (copia de `hack/init_postgres.sql` de upstream con su atribución MIT), `deploy/fixtures.Dockerfile`, `deploy/keys/` (claves de prueba RSA para JWT, SAML del SP y de los IdP; solo de prueba), `deploy/conformance/` y `deploy/k8s/`.
+- **Archivos de despliegue** en `deploy/`, embebidos en el binario con `go:embed` (paquete raíz `sello`, archivo `embed.go`) junto con `go.mod`, `go.sum`, `cmd/fixtures` e `internal/fixtures`, para que `sello` funcione desde cualquier directorio: los extrae a `<os.UserCacheDir()>/sello/<hash>/` y construye la imagen de fixtures `sello/fixtures:<hash>` solo si no existe. Contenido: `deploy/compose.yaml`, `deploy/auth.env` (configuración base de supabase/auth), `deploy/auth-<versión>.env` (solo lo que cambia en versiones viejas), `deploy/postgres/init.sql` (copia de `hack/init_postgres.sql` de upstream con su atribución MIT), `deploy/fixtures.Dockerfile`, `deploy/keys/` (claves de prueba RSA para JWT, SAML del SP y de los IdP; solo de prueba), `deploy/conformance/` y `deploy/k8s/`.
 - **Banco.** Proyecto de Compose `sello`, red `sello`. Cada servicio tiene un nombre `*.sello.test` en la red y publica en `127.0.0.1` el mismo puerto que escucha dentro, de modo que una URL vale igual dentro y fuera de Docker. El cliente Go resuelve `*.sello.test` a `127.0.0.1` con su propio `DialContext`; los clientes que corren en contenedores (Next.js, Django, Conformance Suite) se unen a la red `sello`.
 
 | Servicio | Nombre | Puerto | Imagen |
 | --- | --- | --- | --- |
 | supabase/auth | `auth.sello.test` | 9999 (API), 9100 (métricas Prometheus) | `supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}` |
-| Postgres | `db.sello.test` | 5432 dentro, `127.0.0.1:54329` fuera | `postgres:15.20`, datos en tmpfs |
+| Postgres | `db.sello.test` | 5432 dentro, `127.0.0.1:54329` fuera | `postgres:15.20`, datos en tmpfs; superusuario `postgres`/`root`, auth conecta como `supabase_auth_admin`/`root` (como el entorno de desarrollo de upstream) |
 | Sumidero de correo | `mail.sello.test` | 1025 SMTP dentro, `127.0.0.1:58025` API | `axllent/mailpit:v1.34.0` |
 | IdP OIDC (fixtures) | `idp.sello.test` | 59000 | `sello/fixtures:dev`, construida de `cmd/fixtures` |
 | IdP SAML (fixtures) | `idp.sello.test` | 59001 | la misma |
 | Consentimiento OAuth (fixtures) | `consent.sello.test` | 53000 | la misma |
 
 - `API_EXTERNAL_URL=http://auth.sello.test:9999`, `SITE_URL=http://consent.sello.test:53000`, ruta de autorización del servidor OAuth `/oauth/consent`. JWT firmados con RS256 desde una clave de `deploy/keys/`. Límites de tasa del servidor elevados para las pruebas. Cada nombre de variable `GOTRUE_*` se verifica en `internal/conf` del tag antes de usarse.
-- **Fixtures** (`cmd/fixtures`, un binario, tres puertos): IdP OIDC mínimo (discovery, JWKS, authorize, token, con manipulaciones pedidas por parámetro: `state`, `nonce`, `iss`, `aud`), IdP SAML mínimo (metadata, emisión de `Response` firmada con goxmldsig y manipulaciones: firma inválida, audiencia, Recipient/Destination, vigencia, envoltura de firma) y la pantalla de consentimiento (formulario `email`/`password` con botón de clase `submit`, que inicia sesión con `grant_type=password` y aprueba con `POST /oauth/authorizations/{id}/consent`). Los fixtures son apoyo y deben quedar con menos líneas que el verificador.
+- **Fixtures** (`cmd/fixtures`, un binario, tres puertos): IdP OIDC mínimo (discovery, JWKS, authorize, token, con manipulaciones pedidas por parámetro: `state`, `nonce`, `iss`, `aud`), IdP SAML mínimo (metadata, emisión de `Response` firmada con goxmldsig y manipulaciones: firma inválida, audiencia, Recipient/Destination, vigencia, envoltura de firma) y la pantalla de consentimiento para la Conformance Suite (formulario `email`/`password` con botón de clase `submit`, que inicia sesión con `grant_type=password` y aprueba con `POST /oauth/authorizations/{id}/consent`). Los fixtures son apoyo y deben quedar con menos líneas que el verificador.
 - **Ciclo del banco.** Todo comando que necesita el banco lo levanta si `GET /health` no responde 200 con la versión pedida, y lo deja arriba; `sello down` lo baja. Antes de cada escenario se vacían las tablas de datos del esquema `auth` con `TRUNCATE ... CASCADE` (no las de migraciones). Cambiar de versión recrea auth y Postgres desde cero.
 
 ## 4. Comandos
@@ -60,7 +60,7 @@ Binario `bin/sello` (`make build`). Códigos de salida comunes: **0** correcto, 
 | `sello metrics --seed S --inject R` | C24 | corrida con R reúsos inyectados, métricas propias y del servidor |
 | `sello migrate --from vA --to vB [--dbs M] [--traffic]` | C25, C26 | migración con sesiones vivas, opcionalmente con tráfico y M bases |
 | `sello k8s --seed S` | C27 | C2 y C14 en Docker y en kind; compara veredictos |
-| `sello all [--mem-limit B] [--offline]` | C31, C32 | corrida completa con medición de memoria y, opcionalmente, sin red externa |
+| `sello all [--mem-limit B] [--offline]` | C31, C32 | corrida completa con medición de memoria (B en bytes, por defecto 6442450944) y, opcionalmente, sin red externa |
 | `sello rfc-check <archivo>` | C29 | verifica las secciones de la plantilla de supabase/rfcs |
 
 ## 5. Formatos de artefactos
@@ -70,9 +70,9 @@ Directorio de corrida:
 - `meta.json`: `{"command", "auth_version", "seed", "started", "finished", "exit_code"}` (tiempos RFC 3339 con nanosegundos, UTC).
 - `http.jsonl`: un objeto por intercambio HTTP: `{"id", "client", "t_start", "t_end", "method", "url", "req_headers", "req_body", "status", "resp_headers", "resp_body", "error"}`. En las suites, `client` es el id del caso; en escenarios, `c<n>`; el actor malicioso de una regresión es `atacante`.
 - `report.txt`: una línea por caso, `PASA|FALLA|NO-APLICA <id-caso> <cláusulas separadas por coma o -> <detalle>`, y al final `RESUMEN pasa=<n> falla=<n> no-aplica=<n>`. En regresiones, una línea por versión: `<versión> VULNERABLE|CORREGIDO <evidencia>`.
-- `history.jsonl` (escenarios): `{"op", "client", "kind", "phase", "args", "t_invoke", "t_complete", "http": [ids], "result": {"ok", "status", "error_code", "refresh_token", "session_id", "aal"}}`. `kind` ∈ `login`, `refresh`, `logout`, `password`, `mfa_enroll`, `mfa_verify`, `code_exchange`, `noise`. `phase` nombra la parte del escenario (§7).
+- `history.jsonl` (escenarios): `{"op", "client", "kind", "phase", "args", "t_invoke", "t_complete", "http": [ids], "result": {"ok", "status", "error_code", "refresh_token", "session_id", "aal"}}`. `kind` ∈ `login`, `refresh`, `logout`, `password`, `mfa_enroll`, `mfa_verify`, `code_exchange`, `noise`. `phase` nombra la parte del escenario (§8). En `refresh`, `args.refresh_token` es el token presentado.
 - `verdict.txt`: línea 1 `MODELO OK` o `MODELO VIOLACION op=<id> regla=<id-regla> <detalle>`; línea 2 `DB OK` o `DB DIFERENCIA <detalle>`.
-- `db.json`: filas crudas de `auth.sessions` y `auth.refresh_tokens` al terminar el escenario.
+- `db.json`: filas crudas al terminar el escenario, `{"sessions": [...], "refresh_tokens": [...]}`, cada fila un objeto con los nombres de columna de Postgres como claves.
 - Paquete de hallazgo: `finding.json` `{"auth_version", "rt_version", "seed", "scenario", "rule", "history_ops", "original_ops", "status": "reproducido|descartado", "reporte": "pendiente", "command"}` donde `command` es la única línea que lo reproduce (`sello repro <dir> --k 5`); `repro.log` con `INTENTO <i> REPRODUCIDO|NO-REPRODUCIDO`; `attempt-<i>/` con su corrida.
 - Trazabilidad: `sello trace` imprime `FALTA-PRUEBA <id-cláusula>` y `PRUEBA-SIN-CLAUSULA <id-caso>`, y al final `RESUMEN clausulas=<n> aplicables=<n> no-aplicables=<n> pruebas=<n>`.
 
@@ -81,7 +81,8 @@ Directorio de corrida:
 - **Fuentes.** `norms/sources.json` lista `{"id", "url", "sha256", "file"}` de los diez documentos de `vault/RESEARCH.md` §3. `sello norms fetch` descarga a `norms/cache/` (ignorado por git) y falla si un hash no coincide. Los textos no se versionan.
 - **Extracción.** Una cláusula es una oración que contiene `MUST` o `MUST NOT` en mayúsculas como palabra completa; una oración con ambas cuenta una vez. RFC y borrador: texto plano, sección por numeración de encabezado. OIDC Core: HTML a texto, sección por los anclajes numerados. SAML: `pdftotext -layout`, sección por encabezado numerado. Id de cláusula: `<doc>:<sección>:<n>` (n desde 1 dentro de la sección). `norms/clauses.json` (versionado) guarda `{"id", "doc", "section", "sha256"}` de cada oración, sin el texto.
 - **Aplicabilidad.** `norms/applicability.json` con formato `sello-applicability/1`: `{"sections": [{"doc", "section", "status", "motivo"}], "clauses": {"<id>": {"status", "motivo"}}}`; `status` ∈ `aplica`, `no-aplica`. Resolución: la entrada por cláusula gana; si no, la regla de sección cuya sección es igual a la de la cláusula o un prefijo por puntos (gana la más larga); si ninguna, la cláusula queda sin resolver y `sello trace` falla. Motivos de `no-aplica`: `actor-cliente` (obliga al cliente y supabase/auth no actúa como tal ahí), `sin-superficie` (función que supabase/auth no implementa, p. ej. grant implícito o SAML Artifact), `convención` (texto notacional), `fuera-de-alcance` (con la razón).
-- **Casos.** Cada caso de suite y cada regla del modelo se registra en `internal/trace` con su id y la lista de ids de cláusula que cita, escritos como literales de cadena en el código. `sello trace` sale 0 solo si toda cláusula aplicable tiene al menos un caso y todo caso cita al menos una cláusula existente.
+- **Casos.** Cada caso de suite y cada regla del modelo se registra en `internal/trace` con su id y la lista de ids de cláusula que cita, escritos como literales de cadena en el código. `sello trace` sale 0 solo si toda cláusula aplicable tiene al menos un caso y todo caso normativo cita al menos una cláusula existente.
+- **Casos documentados.** Los casos que prueban comportamiento documentado por Supabase sin cláusula en estas normas (correo, magic link, OTP, reglas S5 y S6 del modelo) se registran con fuente `doc:<url>` o `impl:<archivo>:<línea>` en lugar de cláusulas; `sello trace` los lista como `DOCUMENTADO <id-caso> <fuente>` y no cuentan como casos sin cláusula.
 
 ## 7. Modelo de sesiones y tokens
 
@@ -108,7 +109,8 @@ El modelo (`internal/model`) es puro: recibe operaciones con su resultado observ
   - `refresh-race`: `concurrente` (N clientes canjean el mismo token), `dentro-ventana`, `padre`, `fuera-ventana`, `posterior`.
   - `logout-rotation`: refrescos concurrentes con un logout `local`, luego `posterior`.
   - `reuse-revoked`: rotación, reúso fuera de ventana, luego `posterior` con todos los tokens de la familia.
-  - `password-change`: tres sesiones vivas, cambio de contraseña desde una, refrescos concurrentes de las otras, luego `posterior`.
+  - `password-change`: tres sesiones vivas, cambio de contraseña desde una, refrescos concurrentes de las otras, luego `posterior` (solo tokens de las otras sesiones, que deben rechazarse) y `propia` (la sesión que cambió la contraseña, que sigue).
+  - En todo escenario, la fase `posterior` contiene solo refrescos que el modelo exige rechazar.
   - `mfa-refresh`: login AAL1, alta y verificación TOTP (RFC 6238, implementado en sello) mientras otro cliente refresca el token AAL1, luego `posterior` con el token AAL1 (fase `atacante`).
   - `code-double-exchange`: N canjes concurrentes del mismo código del servidor OAuth.
 - **Comprobador** (`internal/history`): busca un orden lineal de las operaciones compatible con el tiempo real (si una terminó antes de que otra empezara, va antes) en el que el modelo produce exactamente los resultados observados; búsqueda en profundidad con memoria sobre (operaciones ya ordenadas, estado del modelo) y conjuntos de estados para la ambigüedad temporal. La primera violación es el prefijo más corto, por tiempo de terminación, que no admite orden válido; se informa la operación y la regla.
@@ -124,7 +126,7 @@ Un FALLA o una violación pasa por `sello reduce` y `sello repro --k 5`. Si no s
 | Suite | Casos obligatorios |
 | --- | --- |
 | `authcode` (C4) | una línea por cláusula aplicable de RFC 6749 §4.1 y OAuth 2.1 sobre el endpoint de autorización y de token del servidor OAuth, incluidos código de un solo uso, `redirect_uri`, `state` y expiración |
-| `pkce` (C5) | `pkce.verificador-incorrecto`, `pkce.verificador-ausente`, `pkce.verificador-de-otro-codigo`, `pkce.metodo-no-permitido`, en el servidor OAuth y en el flujo PKCE propio (`/otp` o `/magiclink` con `code_challenge` y `grant_type=pkce`) |
+| `pkce` (C5) | `pkce.<superficie>.<caso>` con superficie `servidor-oauth` y `flujo-propio` (`/otp` o `/magiclink` con `code_challenge` y `grant_type=pkce`) y caso `verificador-incorrecto`, `verificador-ausente`, `verificador-de-otro-codigo`, `metodo-no-permitido` |
 | `redirect` (C6) | `redirect.<superficie>.<variante>` con superficie `cliente-oauth` y `lista-permitida`, variante `barra-final`, `mayusculas`, `query-extra`, `fragmento`, `puerto`, `subdominio`, `codificacion`, `path-traversal` |
 | `jwt` (C8) | `jwt.verificador-independiente`, `jwt.alg-none`, `jwt.confusion-rs-hs`, `jwt.kid-desconocido`, `jwt.exp-vencido`, `jwt.firma-alterada` (los cinco últimos contra `GET /user`, se espera 401) |
 | `idtoken` (C9) | `idtoken.iss`, `idtoken.aud`, `idtoken.exp`, `idtoken.iat`, `idtoken.nonce`, `idtoken.at_hash` (ausente en flujo de código es NO-APLICA: OIDC Core lo hace opcional ahí) |
@@ -138,13 +140,13 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
 ## 11. Clientes, operación y RFC
 
 - **TypeScript** (`clients/ts/`, pnpm 11.25.0): arnés con `@supabase/supabase-js` 2.119.2 que corre en Node 26.13.0 con el borrado de tipos nativo; escribe `history.jsonl` en el formato de §5 y sello lo clasifica con el mismo comprobador. Tipos con `typescript` 7.0.2 (`tsc --noEmit`), tests con `node --test`.
-- **Next.js** (`clients/nextjs/`): `next` 16.4.6, `react` 19.3.1, `@supabase/ssr` 0.12.7, en `node:26.13.0-slim` dentro de la red `sello`; refresca desde middleware y desde un componente de servidor a la vez; sello guarda los `Set-Cookie` crudos en `cookies.txt`.
+- **Next.js** (`clients/nextjs/`): `next` 16.4.6, `react` 19.3.1, `@supabase/ssr` 0.12.7, en `node:26.13.0-slim` dentro de la red `sello`; refresca desde middleware y desde un componente de servidor a la vez; su historial usa `client` = `middleware` o `server-component`; sello guarda los `Set-Cookie` crudos en `cookies.txt`.
 - **Django** (`clients/django/`): Django 6.1.3 en `python:3.14.10-slim` dentro de la red `sello`; completa el flujo PKCE por HTTP contra auth y corre los escenarios de C20.
 - **Métricas**: sello publica Prometheus en `127.0.0.1:9464/metrics` con `sello_refresh_reuse_detected_total`; `sello metrics` guarda `sello-metrics.txt` (raspado crudo propio), `server-metrics.txt` (raspado crudo de `auth.sello.test:9100`) e `injected.txt`.
-- **Migraciones**: `sello migrate` arranca la versión A sobre una base nueva, crea sesiones vivas, para auth A, arranca auth B sobre la misma base (que aplica sus migraciones) y corre la suite de sesiones; con `--dbs 3 --traffic` lo hace en tres Postgres (`127.0.0.1:54329..54331`) con el generador activo durante la migración.
+- **Migraciones**: `sello migrate` arranca la versión A sobre una base nueva, crea sesiones vivas, para auth A, arranca auth B sobre la misma base (que aplica sus migraciones) y corre la suite de sesiones; `report.txt` lleva `PASA|FALLA <sesión> <esperado> <observado>` y, si hay, `ERROR-NO-CLASIFICADO <detalle>`; con `--dbs 3 --traffic` lo hace en tres Postgres (`127.0.0.1:54329..54331`) con el generador activo durante la migración.
 - **Kubernetes**: kind v0.33.0 con su imagen de nodo por defecto y kubectl; manifiestos en `deploy/k8s/`; imágenes cargadas con `kind load docker-image`. Sin kind o kubectl, sale 77.
 - **Corrida completa**: `sello all` corre `up`, todas las suites, los escenarios, las regresiones, la conformance y los tres clientes, y muestrea cada segundo la memoria de los contenedores (`docker stats --no-stream`) y de los procesos propios (`/proc/<pid>/status` VmRSS) en `memory.tsv`. `--offline` crea con `sudo -n nft` la tabla `inet sello_offline` que descarta todo tráfico de salida que no vaya a loopback ni a las subredes de Docker, guarda `nft list table inet sello_offline` en `offline.txt` y borra la tabla al terminar; sin `sudo -n` sale 77.
-- **RFC**: `rfc/0001-<slug>.md` en el formato de `0000-template.md` de supabase/rfcs (commit `326f528`), con propuestas respaldadas por evidencia de sello.
+- **RFC**: `rfc/0001-<slug>.md` en el formato de `0000-template.md` de supabase/rfcs (commit `326f528`), en inglés porque se dirige a supabase/rfcs, con propuestas respaldadas por evidencia de sello.
 
 ## 12. Umbrales
 
@@ -167,7 +169,7 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
    - Razón: supabase/auth está en Go 1.27.4 y la vacante pide Go y TypeScript; el borrado de tipos de Node evita un paso de compilación.
 2. Arquitectura, formato del reporte y nombres de comandos.
    - Decisión: un binario `sello` con los subcomandos y formatos de §4 y §5; archivos de despliegue embebidos.
-   - Razón: un solo punto de entrada y artefactos crudos estables permiten que los checkers lean evidencia y que un hallazgo se reproduzca desde un directorio vacío.
+   - Razón: un solo punto de entrada y artefactos crudos estables permiten juzgar cada resultado por la evidencia y no por lo que el programa dice de sí mismo, y que un hallazgo se reproduzca desde un directorio vacío.
 3. Diseño del modelo de sesiones (v1 y v2, tiempo y ventana).
    - Decisión: el modelo puro de §7, el mismo para v1 y v2, con tiempo por intervalos y franja ambigua de 1 s.
    - Razón: el reloj del servidor no es controlable sin modificarlo; los intervalos reales dan una decisión correcta sin tocar supabase/auth.
@@ -237,6 +239,7 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
 ## 15. Contradicciones resueltas
 
 - La idea redacta C4, C6, C8, C12, C14, C20, C26 como «sale con 0 si supabase/auth cumple», y la propia idea dice que un hallazgo se reporta. Se resuelve con §2: el criterio de salida es que sello decida con evidencia cruda; el cumplimiento de supabase/auth es un resultado.
+- C3 pide que «toda prueba cite al menos una cláusula», pero C23 prueba correo y OTP, que ninguna de las normas listadas cubre. Se resuelve con los casos documentados de §6: citan su fuente de Supabase y se listan aparte.
 - La idea pide la versión «fijada por etiqueta git» y el banco usa imágenes. Se resuelve con la decisión 17: la imagen oficial del tag, con el commit registrado.
-- method.md dice que el CI corre solo los tests y kiln pide que el CI corra el comando de chequeo. `make check` es formato, vet y tests unitarios, sin Docker, así que ambos coinciden.
+- Que el CI corra solo los tests y que corra el comando único de chequeo no choca: `make check` es formato, vet y tests unitarios, sin Docker.
 - C11 pide «el resultado que exige la cláusula» sin decir cuál; se fija en la decisión 10.
