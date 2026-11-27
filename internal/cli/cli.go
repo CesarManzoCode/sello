@@ -20,6 +20,8 @@ const usage = `usage:
   sello up [--version vX]
   sello down
   sello suite email [--out DIR]
+  sello run <scenario> --seed S [--n N] [--version vX] [--out DIR]
+  sello repeat <scenario> --seed S --k K [--n N] [--version vX] [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -50,6 +52,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return suiteEmail(ctx, *out, stdout, stderr)
+	case "run", "repeat":
+		return scenario(ctx, args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2

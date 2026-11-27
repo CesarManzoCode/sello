@@ -91,6 +91,18 @@ func (r *Run) Close(exitCode int) error {
 	if err := os.WriteFile(filepath.Join(r.Dir, "report.txt"), []byte(text), 0o644); err != nil {
 		return err
 	}
+	return r.writeMeta(exitCode)
+}
+
+// WriteMeta writes only meta.json with exitCode, for runs without
+// report.txt (scenarios).
+func (r *Run) WriteMeta(exitCode int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.writeMeta(exitCode)
+}
+
+func (r *Run) writeMeta(exitCode int) error {
 	r.meta.Finished = time.Now().UTC().Format(time.RFC3339Nano)
 	r.meta.ExitCode = exitCode
 	data, err := json.MarshalIndent(r.meta, "", "  ")

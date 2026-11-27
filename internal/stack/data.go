@@ -1,0 +1,85 @@
+package stack
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/CesarManzoCode/sello"
+)
+
+// dbURL is the bench Postgres as superuser (deploy/compose.yaml).
+const dbURL = "postgres://postgres:root@127.0.0.1:54329/postgres"
+
+// Reset empties every data table of the auth schema with TRUNCATE ... CASCADE.
+// auth.schema_migrations, the only migrations table of supabase/auth, is kept.
+func Reset(ctx context.Context) error {
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	defer conn.Close(ctx)
+	rows, err := conn.Query(ctx, "select tablename from pg_tables where schemaname = 'auth' and tablename <> 'schema_migrations' order by tablename")
+	if err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	if len(names) == 0 {
+		return errors.New("postgres: no data tables in schema auth")
+	}
+	tables := make([]string, len(names))
+	for i, n := range names {
+		tables[i] = pgx.Identifier{"auth", n}.Sanitize()
+	}
+	if _, err := conn.Exec(ctx, "truncate "+strings.Join(tables, ", ")+" cascade"); err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	return nil
+}
+
+// AdminToken signs a service_role JWT with the bench key (RS256, kid of
+// GOTRUE_JWT_KEYS in deploy/auth.env).
+func AdminToken() (string, error) {
+	data, err := sello.Files.ReadFile("deploy/keys/jwt.key")
+	if err != nil {
+		return "", err
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return "", errors.New("deploy/keys/jwt.key: no PEM block")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return "", err
+	}
+	key, ok := parsed.(*rsa.PrivateKey)
+	if !ok {
+		return "", errors.New("deploy/keys/jwt.key: not an RSA key")
+	}
+	now := time.Now().Unix()
+	b64 := base64.RawURLEncoding.EncodeToString
+	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": "sello-test-jwt"})
+	claims, _ := json.Marshal(map[string]any{"role": "service_role", "iat": now, "exp": now + 3600})
+	signing := b64(header) + "." + b64(claims)
+	sum := sha256.Sum256([]byte(signing))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", err
+	}
+	return signing + "." + b64(sig), nil
+}

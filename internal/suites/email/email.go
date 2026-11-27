@@ -4,24 +4,16 @@ package email
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/CesarManzoCode/sello"
 	"github.com/CesarManzoCode/sello/internal/httprec"
 	"github.com/CesarManzoCode/sello/internal/mail"
 	"github.com/CesarManzoCode/sello/internal/report"
+	"github.com/CesarManzoCode/sello/internal/stack"
 	"github.com/CesarManzoCode/sello/internal/trace"
 )
 
@@ -68,7 +60,7 @@ type suite struct {
 // Run executes the six cases and adds their lines to rep. An error means the
 // bench could not be driven (transport failure or admin API refusal).
 func Run(ctx context.Context, rec *httprec.Recorder, rep *report.Run) error {
-	admin, err := adminToken()
+	admin, err := stack.AdminToken()
 	if err != nil {
 		return err
 	}
@@ -270,36 +262,4 @@ func redact(loc string) string {
 		return loc[:i+1] + strings.Join(keys, ",")
 	}
 	return loc
-}
-
-// adminToken signs a service_role JWT with the bench key (RS256, kid of
-// GOTRUE_JWT_KEYS in deploy/auth.env).
-func adminToken() (string, error) {
-	data, err := sello.Files.ReadFile("deploy/keys/jwt.key")
-	if err != nil {
-		return "", err
-	}
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return "", errors.New("deploy/keys/jwt.key: no PEM block")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return "", err
-	}
-	key, ok := parsed.(*rsa.PrivateKey)
-	if !ok {
-		return "", errors.New("deploy/keys/jwt.key: not an RSA key")
-	}
-	now := time.Now().Unix()
-	b64 := base64.RawURLEncoding.EncodeToString
-	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": "sello-test-jwt"})
-	claims, _ := json.Marshal(map[string]any{"role": "service_role", "iat": now, "exp": now + 3600})
-	signing := b64(header) + "." + b64(claims)
-	sum := sha256.Sum256([]byte(signing))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
-	if err != nil {
-		return "", err
-	}
-	return signing + "." + b64(sig), nil
 }

@@ -17,8 +17,9 @@ import (
 	"github.com/CesarManzoCode/sello/internal/stack"
 )
 
-// Response is a fully read HTTP response.
+// Response is a fully read HTTP response; ID is its id in http.jsonl.
 type Response struct {
+	ID     int
 	Status int
 	Header http.Header
 	Body   []byte
@@ -85,7 +86,7 @@ func (r *Recorder) Do(ctx context.Context, client, method, rawURL string, header
 		var data []byte
 		data, err = io.ReadAll(resp.Body)
 		resp.Body.Close()
-		out = &Response{Status: resp.StatusCode, Header: resp.Header, Body: data}
+		out = &Response{ID: rec.ID, Status: resp.StatusCode, Header: resp.Header, Body: data}
 		rec.Status, rec.RespHeaders, rec.RespBody = resp.StatusCode, resp.Header, string(data)
 	}
 	rec.TStart, rec.TEnd = stamp(start), stamp(time.Now())

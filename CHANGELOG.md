@@ -8,6 +8,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - Fundación del proyecto: contrato del sistema con sus decisiones cerradas (`vault/CONTRACT.md`), investigación con fuentes y revisiones fijadas (`vault/RESEARCH.md`), comando único de chequeo (`make check`) y CI que lo corre.
 - `sello suite email`: contraseña errónea, magic link y OTP de correo (primer uso, segundo uso y vencido) contra el banco, con el enlace y el código leídos del mensaje crudo de Mailpit; cada corrida deja `http.jsonl` con todos los intercambios HTTP, `report.txt` y `meta.json`.
+- `sello run <escenario> --seed S [--n N] [--version vX]` y `sello repeat <escenario> --seed S --k K`: escenarios `refresh-race`, `logout-rotation`, `reuse-revoked`, `password-change` y `mfa-refresh` generados desde la semilla, con barrera de arranque y dos clientes de ruido, sobre tablas de `auth` vaciadas antes de cada corrida; cada corrida deja `http.jsonl`, `history.jsonl`, `verdict.txt` (la comparación con Postgres todavía no se evalúa) y `meta.json`.
 
 ### Decisiones
 
