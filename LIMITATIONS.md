@@ -24,6 +24,8 @@ Fuente única de lo que sello no demuestra. Ningún otro archivo repite estos l�
 - La extracción de cláusulas parte oraciones con una regla mecánica (ADR 0006): una abreviatura seguida de mayúscula parte una oración y una enumeración sin puntos la une; el conteo es repetible, no un análisis gramatical. Una línea con MUST en la columna 0 de un RFC que no sea encabezado, o una celda de tabla de los PDF de SAML partida por un salto de página, puede quedar fuera o mal unida.
 - Las suites `saml` y `saml-replay` prueban solo el flujo iniciado por el SP con la respuesta por HTTP-POST y aserciones sin cifrar. El IdP de fixtures firma solo la aserción y no verifica la firma del `AuthnRequest`. Ni el binding HTTP-Artifact ni el flujo iniciado por el IdP como entrada legítima tienen caso.
 - `saml.envoltura-firma` decide si el SP se apoya en la aserción sin firmar. No mide si rechaza toda la `Response` cuando una de sus aserciones no está firmada: aceptar la aserción firmada del otro sujeto no es FALLA (ADR 0011).
+- `sello conformance` concluye solo sobre los pares de la tabla `Pairs` de `internal/conformance` (módulo de la suite ↔ caso de sello de la misma pregunta). Un módulo con resultado `REVIEW`, `SKIPPED` o `UNKNOWN`, o un caso `NO-APLICA`, queda como `NO-COMPARABLE` y no cuenta; `WARNING` cuenta como pasa.
+- El plan Basic OP de la Conformance Suite `release-v5.3.5` no envía PKCE y supabase/auth v2.199.0 lo exige en `/oauth/authorize` (observado en el código de ambos, vault/RESEARCH.md §21). Un `FAILED` de un módulo puede deberse a esa diferencia de perfil (OIDC Core frente a OAuth 2.1) y no a la pregunta del módulo.
 
 ## Resultados negativos
 

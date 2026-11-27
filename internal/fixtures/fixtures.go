@@ -1,8 +1,10 @@
 // Package fixtures holds the minimal OIDC and SAML identity providers of the
-// bench (the SAML one in saml.go) and the site that serves the mail templates.
+// bench (the SAML one in saml.go) and the site that serves the mail templates
+// and the OAuth consent screen.
 package fixtures
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -10,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -197,14 +200,88 @@ const MagicLinkTemplate = `<h2>Your sign-in link</h2>
 <p>Code: {{ .Token }}</p>
 `
 
-// Site serves what supabase/auth fetches from SITE_URL: the mail templates.
+// Site serves what supabase/auth fetches from SITE_URL, the mail templates,
+// and the consent screen at the OAuth server authorization path
+// (GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH=/oauth/consent) that the
+// Conformance Suite browser fills in.
 func Site() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /templates/magic-link.html", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, MagicLinkTemplate)
 	})
+	mux.HandleFunc("GET /oauth/consent", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		consentPage.Execute(w, r.URL.Query().Get("authorization_id"))
+	})
+	mux.HandleFunc("POST /oauth/consent", consent)
 	return mux
+}
+
+// siteAuthURL is supabase/auth as the fixtures container reaches it.
+const siteAuthURL = "http://auth.sello.test:9999"
+
+// consentPage is the form the Conformance Suite browser fills by the names
+// email and password and submits with the button of class submit.
+var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
+<title>sello consent</title>
+<form method="post" action="/oauth/consent">
+<input type="hidden" name="authorization_id" value="{{.}}">
+<input type="email" name="email">
+<input type="password" name="password">
+<button type="submit" class="submit">Sign in and approve</button>
+</form>
+`))
+
+// consent signs the user in with grant_type=password, claims the
+// authorization with GET /oauth/authorizations/{id}, approves it with POST
+// .../consent unless it was auto-approved, and redirects to redirect_url.
+func consent(w http.ResponseWriter, r *http.Request) {
+	login, _ := json.Marshal(map[string]string{"email": r.FormValue("email"), "password": r.FormValue("password")})
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := authCall(http.MethodPost, "/token?grant_type=password", "", login, &tok); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	path := "/oauth/authorizations/" + url.PathEscape(r.FormValue("authorization_id"))
+	var out struct {
+		RedirectURL string `json:"redirect_url"`
+	}
+	if err := authCall(http.MethodGet, path, tok.AccessToken, nil, &out); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if out.RedirectURL == "" {
+		if err := authCall(http.MethodPost, path+"/consent", tok.AccessToken, []byte(`{"action":"approve"}`), &out); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	http.Redirect(w, r, out.RedirectURL, http.StatusFound)
+}
+
+// authCall sends a JSON request to supabase/auth, with a bearer token if
+// given, and decodes a 200 response into out.
+func authCall(method, path, token string, body []byte, out any) error {
+	req, err := http.NewRequest(method, siteAuthURL+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s %s: status %d", method, path, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

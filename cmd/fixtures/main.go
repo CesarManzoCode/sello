@@ -1,5 +1,5 @@
 // Command fixtures runs the bench identity providers, OIDC over HTTPS on 59000
-// and SAML on 59001, and the site on 53000.
+// and SAML on 59001, and the site with the consent screen on 53000.
 package main
 
 import (

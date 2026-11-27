@@ -194,6 +194,13 @@ func checkDocker() error {
 	return nil
 }
 
+// Dir is the directory the embedded files are extracted to, with deploy/
+// inside it.
+func Dir() (string, error) {
+	dir, _, err := extract()
+	return dir, err
+}
+
 // extract writes the embedded files to <UserCacheDir>/sello/<hash>/ once.
 func extract() (dir, hash string, err error) {
 	h := sha256.New()

@@ -47,6 +47,7 @@ const usage = `usage:
   sello regress <ghsa-3529|ant-cgr7y3j8|ant-ct4zxp4z|ghsa-v36f> [--version vX] [--out DIR]
   sello norms fetch|extract
   sello trace
+  sello conformance [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -89,6 +90,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return normsCmd(ctx, args, fl, stdout, stderr)
 	case "trace":
 		return traceCmd(args, fl, stdout, stderr)
+	case "conformance":
+		return conformanceCmd(ctx, args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2
