@@ -12,13 +12,15 @@ import (
 
 	"github.com/CesarManzoCode/sello/internal/history"
 	"github.com/CesarManzoCode/sello/internal/httprec"
+	"github.com/CesarManzoCode/sello/internal/oauthdrv"
 	"github.com/CesarManzoCode/sello/internal/stack"
 )
 
 const authURL = "http://auth.sello.test:9999"
 
-// setupClient labels the admin requests that create the users; they are not
-// operations of the history.
+// setupClient labels the admin requests that create the users and the OAuth
+// client registration and authorization; they are not operations of the
+// history.
 const setupClient = "c0"
 
 // outcome is what later steps need from an op.
@@ -28,11 +30,14 @@ type outcome struct {
 }
 
 type runner struct {
-	rec  *httprec.Recorder
-	p    *Program
-	recs []history.Record
-	pos  map[int]int // op id -> index in recs
-	outs []outcome   // indexed by op id
+	rec    *httprec.Recorder
+	p      *Program
+	admin  string
+	recs   []history.Record
+	pos    map[int]int // op id -> index in recs
+	outs   []outcome   // indexed by op id
+	client *oauthdrv.Client
+	grant  oauthdrv.Grant // the code redeemed by every code_exchange step
 }
 
 // Run creates the users of p through the admin API and executes its groups
@@ -46,7 +51,7 @@ func Run(ctx context.Context, p *Program, rec *httprec.Recorder) ([]history.Reco
 		return nil, err
 	}
 	steps := p.Steps()
-	r := &runner{rec: rec, p: p, recs: make([]history.Record, len(steps)), pos: map[int]int{}}
+	r := &runner{rec: rec, p: p, admin: admin, recs: make([]history.Record, len(steps)), pos: map[int]int{}}
 	last := 0
 	for i, s := range steps {
 		r.pos[s.Op], last = i, max(last, s.Op)
@@ -70,11 +75,34 @@ func Run(ctx context.Context, p *Program, rec *httprec.Recorder) ([]history.Reco
 			case <-time.After(g.Wait):
 			}
 		}
+		if err := r.authorize(ctx, g); err != nil {
+			return nil, err
+		}
 		if err := r.group(ctx, g); err != nil {
 			return nil, err
 		}
 	}
 	return r.recs, nil
+}
+
+// authorize obtains, once and before the barrier, the authorization code
+// that the code_exchange steps redeem: a registered OAuth client and an
+// approved authorization for the user of the login the steps name.
+func (r *runner) authorize(ctx context.Context, g Group) error {
+	for _, s := range g.Steps {
+		if s.Kind != "code_exchange" || r.client != nil {
+			continue
+		}
+		c, err := oauthdrv.Register(ctx, r.rec, setupClient, r.admin)
+		if err != nil {
+			return err
+		}
+		if r.grant, err = c.Authorize(ctx, r.rec, setupClient, r.outs[s.Session].access); err != nil {
+			return err
+		}
+		r.client = c
+	}
+	return nil
 }
 
 // group starts every step after a barrier and waits for all of them.
@@ -158,6 +186,12 @@ func (r *runner) step(ctx context.Context, s Step) error {
 	case "mfa_verify":
 		h.Args["session_id"] = sess.session
 		err = r.verify(r.outs[s.Factor], sess.access, do)
+	case "code_exchange":
+		h.Args["email"], h.Args["code"] = r.p.Victim.Email, r.grant.Code
+		var resp *httprec.Response
+		if resp, err = r.client.Exchange(ctx, r.rec, s.Client, r.grant); err == nil {
+			resps, h.HTTP = append(resps, resp), append(h.HTTP, resp.ID)
+		}
 	default:
 		err = fmt.Errorf("op %d: unknown kind %q", s.Op, s.Kind)
 	}
@@ -203,7 +237,7 @@ func (r *runner) verify(factor outcome, access string, do doFunc) error {
 	if err := json.Unmarshal(resp.Body, &ch); err != nil {
 		return fmt.Errorf("challenge response: %w", err)
 	}
-	secret, err := decodeSecret(factor.secret)
+	secret, err := DecodeSecret(factor.secret)
 	if err != nil {
 		return fmt.Errorf("TOTP secret: %w", err)
 	}

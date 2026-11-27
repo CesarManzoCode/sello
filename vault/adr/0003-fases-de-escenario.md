@@ -11,7 +11,7 @@ El contrato (§8) fija las fases de cada escenario, pero no nombra la de los log
 1. Todo escenario empieza con la fase `inicio`, que contiene los logins que necesita.
 2. La rotación de `reuse-revoked` es la fase `rotacion` y el reúso es `fuera-ventana`; en `password-change` el cambio de contraseña y los refrescos simultáneos forman la fase `concurrente`.
 3. En `mfa-refresh` el alta del factor es la fase `alta`, la verificación TOTP con el refresco simultáneo es `concurrente` y la presentación final del token AAL1 es la fase `atacante`; ese escenario no tiene fase `posterior`.
-4. Las operaciones de ruido llevan la fase del grupo con el que arrancan.
+4. Las operaciones de ruido llevan la fase del grupo con el que arrancan. El grupo de la fase `posterior` no lleva ruido, porque esa fase solo contiene refrescos que el modelo exige rechazar.
 
 ## Consecuencias
 

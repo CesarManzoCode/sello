@@ -4,8 +4,10 @@
 // whatever the bench returns, so they change between runs of one program.
 //
 // The steps of a group start together after a barrier, each after its offset;
-// groups run one after the other. Every group also carries one operation of
-// each noise client (kind noise, valid operations on another user).
+// groups run one after the other. Every group except the posterior one also
+// carries one operation of each noise client (kind noise, valid operations on
+// another user): the posterior phase holds only refreshes the model requires
+// rejecting (§8).
 package gen
 
 import (
@@ -20,11 +22,12 @@ import (
 // posterior: the model does not require rejecting it, only that it never
 // yields aal2 (vault/adr/0003-fases-de-escenario.md).
 var Scenarios = map[string][]string{
-	"refresh-race":    {"concurrente", "dentro-ventana", "padre", "fuera-ventana", "posterior"},
-	"logout-rotation": {"concurrente", "posterior"},
-	"reuse-revoked":   {"rotacion", "fuera-ventana", "posterior"},
-	"password-change": {"concurrente", "posterior", "propia"},
-	"mfa-refresh":     {"alta", "concurrente", "atacante"},
+	"refresh-race":         {"concurrente", "dentro-ventana", "padre", "fuera-ventana", "posterior"},
+	"logout-rotation":      {"concurrente", "posterior"},
+	"reuse-revoked":        {"rotacion", "fuera-ventana", "posterior"},
+	"password-change":      {"concurrente", "posterior", "propia"},
+	"mfa-refresh":          {"alta", "concurrente", "atacante"},
+	"code-double-exchange": {"concurrente"},
 }
 
 // Bench timings of the contract (§7, §12).
@@ -67,7 +70,8 @@ type Group struct {
 // Login and noise logins act on User (victim or noise); refresh presents the
 // token of Token; logout, password, mfa_enroll and mfa_verify use the session
 // and access token of the login Session; mfa_verify uses the factor enrolled
-// by Factor. For kind noise, NoiseOp is login or refresh.
+// by Factor; code_exchange redeems the authorization code issued to the user
+// of the login Session. For kind noise, NoiseOp is login or refresh.
 type Step struct {
 	Op       int
 	Client   string
@@ -124,6 +128,8 @@ func Generate(scenario string, seed uint64, n int) (*Program, error) {
 		b.passwordChange()
 	case "mfa-refresh":
 		b.mfaRefresh()
+	case "code-double-exchange":
+		b.codeDoubleExchange()
 	}
 	return p, nil
 }
@@ -148,9 +154,9 @@ func (b *builder) clients() []string {
 	return out
 }
 
-// group appends steps (one per distinct client) plus one step per noise
-// client, numbers them and draws the offsets when the group is concurrent.
-// It returns the op ids of steps.
+// group appends steps (one per distinct client) plus, outside the posterior
+// phase, one step per noise client, numbers them and draws the offsets when
+// the group is concurrent. It returns the op ids of steps.
 func (b *builder) group(wait time.Duration, phase string, steps ...Step) []int {
 	g := Group{Wait: wait}
 	ids := make([]int, len(steps))
@@ -163,7 +169,11 @@ func (b *builder) group(wait time.Duration, phase string, steps ...Step) []int {
 		ids[i] = s.Op
 		g.Steps = append(g.Steps, s)
 	}
-	for _, c := range b.p.Noisy {
+	noisy := b.p.Noisy
+	if phase == "posterior" {
+		noisy = nil
+	}
+	for _, c := range noisy {
 		b.ops++
 		s := Step{Op: b.ops, Client: c, Kind: "noise", Phase: phase, OffsetMS: b.r.IntN(MaxOffset), NoiseOp: "login"}
 		if last, ok := b.lastNoise[c]; ok {
@@ -258,6 +268,17 @@ func (b *builder) mfaRefresh() {
 	b.group(0, "atacante", refresh(cl[2], Ref{Op: l}))
 }
 
+// codeDoubleExchange: N clients redeem the same authorization code of the
+// OAuth server, issued to the user of the login.
+func (b *builder) codeDoubleExchange() {
+	l := b.group(0, "inicio", login(b.clients()[0]))[0]
+	var conc []Step
+	for _, c := range b.clients() {
+		conc = append(conc, onSession(c, "code_exchange", l))
+	}
+	b.group(0, "concurrente", conc...)
+}
+
 // posterior presents tokens, each from its own client; the model requires
 // rejecting every one of them.
 func (b *builder) posterior(tokens []Ref) {
@@ -303,7 +324,7 @@ func (p *Program) Keep(ops []int) (*Program, error) {
 				uses = []int{s.Token.Op}
 			case s.Kind == "mfa_verify":
 				uses = []int{s.Session, s.Factor}
-			case s.Kind == "logout" || s.Kind == "password" || s.Kind == "mfa_enroll":
+			case s.Kind == "logout" || s.Kind == "password" || s.Kind == "mfa_enroll" || s.Kind == "code_exchange":
 				uses = []int{s.Session}
 			}
 			for _, u := range uses {

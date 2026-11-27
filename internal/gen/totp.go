@@ -23,8 +23,8 @@ func TOTP(secret []byte, t time.Time) string {
 	return fmt.Sprintf("%06d", bin%1_000_000)
 }
 
-// decodeSecret decodes the base32 TOTP secret returned by POST /factors
+// DecodeSecret decodes the base32 TOTP secret returned by POST /factors
 // (pquerna/otp encodes it without padding).
-func decodeSecret(s string) ([]byte, error) {
+func DecodeSecret(s string) ([]byte, error) {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimRight(s, "=")))
 }

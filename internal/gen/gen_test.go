@@ -10,11 +10,12 @@ import (
 // contractPhases are the phases of contract §8, written here independently
 // of Scenarios.
 var contractPhases = map[string][]string{
-	"refresh-race":    {"concurrente", "dentro-ventana", "padre", "fuera-ventana", "posterior"},
-	"logout-rotation": {"concurrente", "posterior"},
-	"reuse-revoked":   {"rotacion", "fuera-ventana", "posterior"},
-	"password-change": {"concurrente", "posterior", "propia"},
-	"mfa-refresh":     {"alta", "concurrente", "atacante"},
+	"refresh-race":         {"concurrente", "dentro-ventana", "padre", "fuera-ventana", "posterior"},
+	"logout-rotation":      {"concurrente", "posterior"},
+	"reuse-revoked":        {"rotacion", "fuera-ventana", "posterior"},
+	"password-change":      {"concurrente", "posterior", "propia"},
+	"mfa-refresh":          {"alta", "concurrente", "atacante"},
+	"code-double-exchange": {"concurrente"},
 }
 
 func TestSameSeedSameProgram(t *testing.T) {
@@ -119,8 +120,8 @@ func TestTOTPRFC6238(t *testing.T) {
 }
 
 func TestDecodeSecret(t *testing.T) {
-	got, err := decodeSecret("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+	got, err := DecodeSecret("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
 	if err != nil || string(got) != "12345678901234567890" {
-		t.Errorf("decodeSecret = %q, %v", got, err)
+		t.Errorf("DecodeSecret = %q, %v", got, err)
 	}
 }
