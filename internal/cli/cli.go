@@ -16,6 +16,7 @@ import (
 	"github.com/CesarManzoCode/sello/internal/suites/authcode"
 	"github.com/CesarManzoCode/sello/internal/suites/email"
 	"github.com/CesarManzoCode/sello/internal/suites/pkce"
+	"github.com/CesarManzoCode/sello/internal/suites/redirect"
 )
 
 // suites are the protocol suites of sello suite <name>.
@@ -23,12 +24,13 @@ var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) er
 	"authcode": authcode.Run,
 	"email":    email.Run,
 	"pkce":     pkce.Run,
+	"redirect": redirect.Run,
 }
 
 const usage = `usage:
   sello up [--version vX]
   sello down
-  sello suite <authcode|email|pkce> [--out DIR]
+  sello suite <authcode|email|pkce|redirect> [--out DIR]
   sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello reduce <run-dir> --out <finding-dir>
