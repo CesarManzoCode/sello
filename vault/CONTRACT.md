@@ -41,7 +41,7 @@ Alcance: servidor OAuth 2.1/OIDC y flujo PKCE propio, JWT/JWKS, SAML como SP, co
 
 ## 4. Comandos
 
-Binario `bin/sello` (`make build`). Códigos de salida comunes: **0** correcto, **1** violación o diferencia, **2** error de uso o interno, **77** falta una dependencia externa (Docker, kind/kubectl, `sudo -n`). Todos aceptan `--out DIR`; si no, escriben en `runs/<comando>/<UTC AAAAMMDDThhmmssZ>/`.
+Binario `bin/sello` (`make build`). Códigos de salida comunes: **0** correcto, **1** violación o diferencia, **2** error de uso o interno, **77** falta una dependencia externa (Docker, kind/kubectl, `sudo -n nft`). Todos aceptan `--out DIR`; si no, escriben en `runs/<comando>/<UTC AAAAMMDDThhmmssZ>/`.
 
 | Comando | Criterio | Qué hace |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
 - **Métricas**: sello publica Prometheus en `127.0.0.1:9464/metrics` con `sello_refresh_reuse_detected_total`; `sello metrics` guarda `sello-metrics.txt` (raspado crudo propio), `server-metrics.txt` (raspado crudo de `auth.sello.test:9100`) e `injected.txt`.
 - **Migraciones**: `sello migrate` arranca la versión A sobre una base nueva, crea sesiones vivas, para auth A, arranca auth B sobre la misma base (que aplica sus migraciones) y corre la suite de sesiones; `report.txt` lleva `PASA|FALLA <sesión> <esperado> <observado>` y, si hay, `ERROR-NO-CLASIFICADO <detalle>`; con `--dbs 3 --traffic` lo hace en tres Postgres (`127.0.0.1:54329..54331`) con el generador activo durante la migración.
 - **Kubernetes**: kind v0.33.0 con su imagen de nodo por defecto y kubectl; manifiestos en `deploy/k8s/`; imágenes cargadas con `kind load docker-image`. Sin kind o kubectl, sale 77.
-- **Corrida completa**: `sello all` corre `up`, todas las suites, los escenarios, las regresiones, la conformance y los tres clientes, y muestrea cada segundo la memoria de los contenedores (`docker stats --no-stream`) y de los procesos propios (`/proc/<pid>/status` VmRSS) en `memory.tsv`. `--offline` crea con `sudo -n nft` la tabla `inet sello_offline` que descarta todo tráfico de salida que no vaya a loopback ni a las subredes de Docker, guarda `nft list table inet sello_offline` en `offline.txt` y borra la tabla al terminar; sin `sudo -n` sale 77.
+- **Corrida completa**: `sello all` corre `up`, todas las suites, los escenarios, las regresiones, la conformance y los tres clientes, y muestrea cada segundo la memoria de los contenedores (`docker stats --no-stream`) y de los procesos propios (`/proc/<pid>/status` VmRSS) en `memory.tsv`. `--offline` crea con `sudo -n nft` la tabla `inet sello_offline` que descarta todo tráfico de salida que no vaya a loopback ni a las subredes de Docker, guarda `nft list table inet sello_offline` en `offline.txt` y borra la tabla al terminar; si `sudo -n nft list tables` falla, sale 77.
 - **RFC**: `rfc/0001-<slug>.md` en el formato de `0000-template.md` de supabase/rfcs (commit `326f528`), en inglés porque se dirige a supabase/rfcs, con propuestas respaldadas por evidencia de sello.
 
 ## 12. Umbrales
