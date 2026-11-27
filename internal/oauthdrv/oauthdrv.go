@@ -55,64 +55,92 @@ func Register(ctx context.Context, rec *httprec.Recorder, recClient, admin strin
 	return &Client{ID: c.ClientID, Secret: c.ClientSecret}, nil
 }
 
-// Authorize asks GET /oauth/authorize for a code with a fresh S256 verifier,
-// takes authorization_id from the redirect to the consent page without
-// following it, claims the authorization for the user of access with
-// GET /oauth/authorizations/{id} and approves it with POST .../consent unless
-// it was auto-approved (authorize.go OAuthServerGetAuthorization). The code is
-// read from redirect_url.
+// Authorize asks GET /oauth/authorize for a code with a fresh S256 verifier
+// and approves it with Approve. The code is read from redirect_url.
 func (c *Client) Authorize(ctx context.Context, rec *httprec.Recorder, recClient, access string) (Grant, error) {
-	b := make([]byte, 32)
-	rand.Read(b)
-	verifier := base64.RawURLEncoding.EncodeToString(b)
-	q := url.Values{"client_id": {c.ID}, "redirect_uri": {RedirectURI}, "response_type": {"code"},
-		"code_challenge": {Challenge(verifier)}, "code_challenge_method": {"S256"}}
-	resp, err := rec.Do(ctx, recClient, http.MethodGet, authURL+"/oauth/authorize?"+q.Encode(), nil, nil)
+	verifier := NewVerifier()
+	resp, err := Request(ctx, rec, recClient, c.Query(verifier))
 	if err != nil {
 		return Grant{}, err
 	}
+	redirect, err := Approve(ctx, rec, recClient, access, resp)
+	if err != nil {
+		return Grant{}, err
+	}
+	u, err := url.Parse(redirect)
+	if err != nil || u.Query().Get("code") == "" {
+		return Grant{}, fmt.Errorf("no code in redirect_url %q", redirect)
+	}
+	return Grant{Code: u.Query().Get("code"), Verifier: verifier}, nil
+}
+
+// NewVerifier is a fresh PKCE code verifier of 43 characters.
+func NewVerifier() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Query is the query of GET /oauth/authorize for c with the S256 challenge
+// of verifier.
+func (c *Client) Query(verifier string) url.Values {
+	return url.Values{"client_id": {c.ID}, "redirect_uri": {RedirectURI}, "response_type": {"code"},
+		"code_challenge": {Challenge(verifier)}, "code_challenge_method": {"S256"}}
+}
+
+// Request sends GET /oauth/authorize with q without following the redirect.
+func Request(ctx context.Context, rec *httprec.Recorder, recClient string, q url.Values) (*httprec.Response, error) {
+	return rec.Do(ctx, recClient, http.MethodGet, authURL+"/oauth/authorize?"+q.Encode(), nil, nil)
+}
+
+// Approve takes authorization_id from resp, the redirect of GET
+// /oauth/authorize to the consent page, claims the authorization for the user
+// of access with GET /oauth/authorizations/{id} and approves it with POST
+// .../consent unless it was auto-approved (authorize.go
+// OAuthServerGetAuthorization). It returns the redirect_url for the client.
+func Approve(ctx context.Context, rec *httprec.Recorder, recClient, access string, resp *httprec.Response) (string, error) {
 	loc, err := url.Parse(resp.Header.Get("Location"))
 	if resp.Status != http.StatusFound || err != nil || loc.Query().Get("authorization_id") == "" {
-		return Grant{}, fmt.Errorf("GET /oauth/authorize: status %d, Location %q", resp.Status, resp.Header.Get("Location"))
+		return "", fmt.Errorf("GET /oauth/authorize: status %d, Location %q", resp.Status, resp.Header.Get("Location"))
 	}
 	path := authURL + "/oauth/authorizations/" + url.PathEscape(loc.Query().Get("authorization_id"))
 	h := http.Header{"Authorization": {"Bearer " + access}}
 	resp, err = rec.Do(ctx, recClient, http.MethodGet, path, h, nil)
 	if err != nil {
-		return Grant{}, err
+		return "", err
 	}
 	var out struct {
 		RedirectURL string `json:"redirect_url"`
 	}
 	if resp.Status != http.StatusOK || json.Unmarshal(resp.Body, &out) != nil {
-		return Grant{}, fmt.Errorf("GET /oauth/authorizations: status %d: %s", resp.Status, resp.Body)
+		return "", fmt.Errorf("GET /oauth/authorizations: status %d: %s", resp.Status, resp.Body)
 	}
 	if out.RedirectURL == "" {
 		h.Set("Content-Type", "application/json")
 		resp, err = rec.Do(ctx, recClient, http.MethodPost, path+"/consent", h, []byte(`{"action":"approve"}`))
 		if err != nil {
-			return Grant{}, err
+			return "", err
 		}
 		if resp.Status != http.StatusOK || json.Unmarshal(resp.Body, &out) != nil {
-			return Grant{}, fmt.Errorf("POST /oauth/authorizations/consent: status %d: %s", resp.Status, resp.Body)
+			return "", fmt.Errorf("POST /oauth/authorizations/consent: status %d: %s", resp.Status, resp.Body)
 		}
 	}
-	u, err := url.Parse(out.RedirectURL)
-	if err != nil || u.Query().Get("code") == "" {
-		return Grant{}, fmt.Errorf("no code in redirect_url %q", out.RedirectURL)
-	}
-	return Grant{Code: u.Query().Get("code"), Verifier: verifier}, nil
+	return out.RedirectURL, nil
 }
 
-// Exchange redeems g with POST /oauth/token (grant_type=authorization_code,
-// form body, client_secret_basic; handlers.go OAuthToken). The caller judges
-// the response.
+// Exchange redeems g with POST /oauth/token (grant_type=authorization_code).
+// The caller judges the response.
 func (c *Client) Exchange(ctx context.Context, rec *httprec.Recorder, recClient string, g Grant) (*httprec.Response, error) {
-	body := url.Values{"grant_type": {"authorization_code"}, "code": {g.Code}, "redirect_uri": {RedirectURI},
-		"code_verifier": {g.Verifier}}.Encode()
+	return c.Token(ctx, rec, recClient, url.Values{"grant_type": {"authorization_code"}, "code": {g.Code},
+		"redirect_uri": {RedirectURI}, "code_verifier": {g.Verifier}})
+}
+
+// Token sends form to POST /oauth/token as a form body authenticated with
+// client_secret_basic (handlers.go OAuthToken).
+func (c *Client) Token(ctx context.Context, rec *httprec.Recorder, recClient string, form url.Values) (*httprec.Response, error) {
 	h := http.Header{"Content-Type": {"application/x-www-form-urlencoded"},
 		"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte(c.ID+":"+c.Secret))}}
-	return rec.Do(ctx, recClient, http.MethodPost, authURL+"/oauth/token", h, []byte(body))
+	return rec.Do(ctx, recClient, http.MethodPost, authURL+"/oauth/token", h, []byte(form.Encode()))
 }
 
 // Challenge is the S256 code challenge of verifier (RFC 7636 §4.2).

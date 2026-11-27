@@ -13,13 +13,22 @@ import (
 	"github.com/CesarManzoCode/sello/internal/httprec"
 	"github.com/CesarManzoCode/sello/internal/report"
 	"github.com/CesarManzoCode/sello/internal/stack"
+	"github.com/CesarManzoCode/sello/internal/suites/authcode"
 	"github.com/CesarManzoCode/sello/internal/suites/email"
+	"github.com/CesarManzoCode/sello/internal/suites/pkce"
 )
+
+// suites are the protocol suites of sello suite <name>.
+var suites = map[string]func(context.Context, *httprec.Recorder, *report.Run) error{
+	"authcode": authcode.Run,
+	"email":    email.Run,
+	"pkce":     pkce.Run,
+}
 
 const usage = `usage:
   sello up [--version vX]
   sello down
-  sello suite email [--out DIR]
+  sello suite <authcode|email|pkce> [--out DIR]
   sello run <scenario> --seed S [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello repeat <scenario> --seed S --k K [--n N] [--rt-version 1|2] [--version vX] [--out DIR]
   sello reduce <run-dir> --out <finding-dir>
@@ -52,11 +61,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return done(stack.Down(ctx, stderr), stdout, stderr, "down")
 	case "suite":
 		out := fl.String("out", "", "run directory")
-		if len(args) < 2 || args[1] != "email" || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
+		if len(args) < 2 || suites[args[1]] == nil || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		return suiteEmail(ctx, *out, stdout, stderr)
+		return suite(ctx, args[1], *out, stdout, stderr)
 	case "run", "repeat":
 		return scenario(ctx, args, fl, stdout, stderr)
 	case "reduce":
@@ -84,12 +93,12 @@ func done(err error, stdout, stderr io.Writer, what string) int {
 	return stack.ExitCode(err)
 }
 
-func suiteEmail(ctx context.Context, out string, stdout, stderr io.Writer) int {
+func suite(ctx context.Context, name, out string, stdout, stderr io.Writer) int {
 	if err := stack.Up(ctx, stack.DefaultVersion, stack.DefaultRTVersion, stderr); err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return stack.ExitCode(err)
 	}
-	rep, err := report.Open("suite email", "suite-email", out, stack.DefaultVersion, nil, stdout)
+	rep, err := report.Open("suite "+name, "suite-"+name, out, stack.DefaultVersion, nil, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return 2
@@ -99,10 +108,10 @@ func suiteEmail(ctx context.Context, out string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sello: %v\n", err)
 		return 2
 	}
-	runErr := email.Run(ctx, rec, rep)
+	runErr := suites[name](ctx, rec, rep)
 	code := rep.Code()
 	if runErr != nil {
-		fmt.Fprintf(stderr, "sello: suite email: %v\n", runErr)
+		fmt.Fprintf(stderr, "sello: suite %s: %v\n", name, runErr)
 		code = 2
 	}
 	if err := rec.Close(); err != nil {
