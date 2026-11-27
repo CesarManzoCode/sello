@@ -1,0 +1,10 @@
+/vault/private/
+/AGENTS.md
+/CLAUDE.md
+/.claude/
+/runs/
+/bin/
+/norms/cache/
+node_modules/
+.next/
+__pycache__/
