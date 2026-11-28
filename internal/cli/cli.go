@@ -49,6 +49,7 @@ const usage = `usage:
   sello trace
   sello conformance [--out DIR]
   sello metrics --seed S --inject R [--out DIR]
+  sello migrate --from vA --to vB [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -95,6 +96,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return conformanceCmd(ctx, args, fl, stdout, stderr)
 	case "metrics":
 		return metricsCmd(ctx, args, fl, stdout, stderr)
+	case "migrate":
+		return migrateCmd(ctx, args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2

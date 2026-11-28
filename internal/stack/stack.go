@@ -121,10 +121,9 @@ func Up(ctx context.Context, version string, rt int, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rtWant := fmt.Sprint(b.rt)
 	if b.healthy(ctx) && b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version) == nil &&
 		b.check(ctx, "fixtures", "{{.Image}}", "sello/fixtures:"+b.hash) == nil {
-		if b.check(ctx, "auth", rtLabel, rtWant) == nil {
+		if b.check(ctx, "auth", rtLabel, fmt.Sprint(b.rt)) == nil {
 			return nil
 		}
 		if err := b.compose(ctx, "up", "-d", "--no-deps", "--force-recreate", "auth"); err != nil {
@@ -138,6 +137,29 @@ func Up(ctx context.Context, version string, rt int, log io.Writer) error {
 			return err
 		}
 	}
+	return b.wait(ctx)
+}
+
+// Switch stops auth and starts the given tag on the same Postgres, which
+// keeps its data; auth applies its pending migrations when it starts (the root
+// command runs migrate and then serve, cmd/root_cmd.go of v2.184.0 and
+// v2.199.0). It waits for /health 200.
+func Switch(ctx context.Context, version string, rt int, log io.Writer) error {
+	b, err := open(version, rt, log)
+	if err != nil {
+		return err
+	}
+	if err := b.compose(ctx, "stop", "auth"); err != nil {
+		return err
+	}
+	if err := b.compose(ctx, "up", "-d", "--no-deps", "--force-recreate", "auth"); err != nil {
+		return err
+	}
+	return b.wait(ctx)
+}
+
+// wait waits for /health 200 and checks the tag and rt of the auth container.
+func (b *bench) wait(ctx context.Context) error {
 	deadline := time.Now().Add(healthTimeout)
 	for !b.healthy(ctx) {
 		if time.Now().After(deadline) {
@@ -152,7 +174,7 @@ func Up(ctx context.Context, version string, rt int, log io.Writer) error {
 	if err := b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version); err != nil {
 		return err
 	}
-	return b.check(ctx, "auth", rtLabel, rtWant)
+	return b.check(ctx, "auth", rtLabel, fmt.Sprint(b.rt))
 }
 
 // rtLabel reads the refresh token algorithm label of deploy/compose.yaml.
