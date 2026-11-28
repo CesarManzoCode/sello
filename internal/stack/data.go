@@ -54,7 +54,13 @@ func Reset(ctx context.Context) error {
 
 // AdminToken signs a service_role JWT with the bench key (RS256, kid of
 // GOTRUE_JWT_KEYS in deploy/auth.env).
-func AdminToken() (string, error) {
+func AdminToken() (string, error) { return roleToken("service_role") }
+
+// AnonToken signs an anon JWT with the bench key: the API key that the
+// supabase-js harness passes to createClient.
+func AnonToken() (string, error) { return roleToken("anon") }
+
+func roleToken(role string) (string, error) {
 	key, err := JWTKey()
 	if err != nil {
 		return "", err
@@ -62,7 +68,7 @@ func AdminToken() (string, error) {
 	now := time.Now().Unix()
 	b64 := base64.RawURLEncoding.EncodeToString
 	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": "sello-test-jwt"})
-	claims, _ := json.Marshal(map[string]any{"role": "service_role", "iat": now, "exp": now + 3600})
+	claims, _ := json.Marshal(map[string]any{"role": role, "iat": now, "exp": now + 3600})
 	signing := b64(header) + "." + b64(claims)
 	sum := sha256.Sum256([]byte(signing))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])

@@ -85,10 +85,36 @@ func scenario(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stde
 	return code
 }
 
-// runOnce empties the auth data tables, runs prog, reads Postgres and writes http.jsonl, history.jsonl, db.json, verdict.txt
-// and meta.json in out. It exits 0 only if both verdict lines are OK, and
-// returns the exit code, line 1 of verdict.txt and the run directory.
+// runOnce runs prog with the raw Go client (runWith with rawExec).
 func runOnce(ctx context.Context, command string, prog *gen.Program, rt int, version, out string, stdout, stderr io.Writer) (int, string, string) {
+	return runWith(ctx, command, prog, rawExec, rt, version, out, stdout, stderr)
+}
+
+// execFunc executes prog against the emptied bench, writes http.jsonl and
+// history.jsonl in dir and returns the records of the history.
+type execFunc func(ctx context.Context, prog *gen.Program, dir string) ([]history.Record, error)
+
+// rawExec executes prog with the raw Go client (gen.Run).
+func rawExec(ctx context.Context, prog *gen.Program, dir string) ([]history.Record, error) {
+	rec, err := httprec.New(filepath.Join(dir, "http.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	recs, err := gen.Run(ctx, prog, rec)
+	if cerr := rec.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return recs, history.Write(filepath.Join(dir, "history.jsonl"), recs)
+}
+
+// runWith empties the auth data tables, executes prog with exec, reads
+// Postgres and writes db.json, verdict.txt and meta.json in out. It exits 0
+// only if both verdict lines are OK, and returns the exit code, line 1 of
+// verdict.txt and the run directory.
+func runWith(ctx context.Context, command string, prog *gen.Program, exec execFunc, rt int, version, out string, stdout, stderr io.Writer) (int, string, string) {
 	seed := prog.Seed
 	rep, err := report.Open(command, "run", out, version, &seed, stdout)
 	if err != nil {
@@ -97,24 +123,13 @@ func runOnce(ctx context.Context, command string, prog *gen.Program, rt int, ver
 	}
 	code, line := 2, ""
 	err = func() error {
-		rec, err := httprec.New(filepath.Join(rep.Dir, "http.jsonl"))
-		if err != nil {
-			return err
-		}
 		sctx, cancel := context.WithTimeout(ctx, scenarioTimeout)
 		defer cancel()
-		err = stack.Reset(sctx)
-		var recs []history.Record
-		if err == nil {
-			recs, err = gen.Run(sctx, prog, rec)
-		}
-		if cerr := rec.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
+		if err := stack.Reset(sctx); err != nil {
 			return err
 		}
-		if err := history.Write(filepath.Join(rep.Dir, "history.jsonl"), recs); err != nil {
+		recs, err := exec(sctx, prog, rep.Dir)
+		if err != nil {
 			return err
 		}
 		db, err := dbobs.Read(sctx, prog.Scenario == "mfa-refresh")
