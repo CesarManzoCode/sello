@@ -363,6 +363,8 @@ Verificado el 2026-11-28 en esta máquina (Docker 29.9.3, nftables v1.1.7, Linux
 - [hecho] Wiki de nftables, «Netfilter hooks» (leída el 2026-11-28): el tráfico generado por procesos locales recorre `output` y `postrouting`; el que no va dirigido a la máquina recorre `prerouting`, `forward` y `postrouting`.
 - [hipótesis] El tráfico de los contenedores hacia fuera se enruta por el anfitrión y pasa por `forward`, no por `output`; la tabla `sello_offline` no lo descarta. No se ha medido.
 - [no verificado] La sintaxis `ip6 daddr { prefijo }`: la página solo muestra el ejemplo IPv4; esta máquina no tiene redes del proyecto con IPv6.
+- [hecho] `docker build --help` local (Docker 29.9.3): `Usage: docker buildx build [OPTIONS] PATH | URL | -`, `-t, --tag`. https://docs.docker.com/build/concepts/context/ (leída el 2026-11-28), «Empty context»: con `-` el texto de la entrada estándar es el Dockerfile y la construcción no tiene contexto de archivos, así que `COPY` no puede referirse a archivos locales; ejemplo `docker build -t myimage:latest - <<EOF`. Así se construye `sello/conformance-runner:httpx-0.29.0-pyparsing-3.3.3`.
+- [hecho] Corrida offline del 2026-11-28: `pip` dentro del contenedor del runner no resolvió `pypi.org` (`Temporary failure in name resolution`). Dentro de `docker build`, `pnpm install` recibió `error (23)` contra `registry.npmjs.org`. Esto no separa el efecto de la tabla del de la red de esa tarde, en la que la corrida con red también tuvo timeouts contra `registry.npmjs.org`.
 
 ## RFC en formato supabase/rfcs (K3, mini sprint k3-09)
 

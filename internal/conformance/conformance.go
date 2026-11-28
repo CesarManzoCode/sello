@@ -49,8 +49,17 @@ const (
 	Email    = "conformance@conformance.sello.test"
 	Password = "Conformance-password-1"
 
-	runnerImage = "python:3.14.10-slim"
+	// runnerImage is python:3.14.10-slim with httpx 0.29.0 and pyparsing
+	// 3.3.3 installed, built once by runnerBuild so that a run, also under
+	// sello all --offline, needs no package index.
+	runnerImage = "sello/conformance-runner:httpx-0.29.0-pyparsing-3.3.3"
 )
+
+// runnerDockerfile is the Dockerfile of runnerImage, sent on stdin with no
+// build context.
+const runnerDockerfile = `FROM python:3.14.10-slim
+RUN pip install --no-cache-dir httpx==0.29.0 pyparsing==3.3.3
+`
 
 // scripts are the files of scripts/ that run-test-plan.py needs, with their
 // sha256 at the pinned commit.
@@ -126,6 +135,9 @@ func Run(ctx context.Context, rec *httprec.Recorder, out string, log io.Writer) 
 	}
 	export := filepath.Join(out, "suite")
 	if err := os.MkdirAll(export, 0o755); err != nil {
+		return err
+	}
+	if err := runnerBuild(ctx, log); err != nil {
 		return err
 	}
 	if err := runPlan(ctx, cache, out, export); err != nil {
@@ -286,14 +298,12 @@ func runPlan(ctx context.Context, scriptsDir, out, export string) error {
 	if err != nil {
 		return err
 	}
-	const script = `pip install --no-cache-dir --target /tmp/deps httpx==0.29.0 pyparsing==3.3.3 && ` +
-		`PYTHONPATH=/tmp/deps exec python /scripts/run-test-plan.py --export-dir /export "$@"`
 	err = docker(ctx, logf, nil, "run", "--rm", "--network", "sello",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-e", "HOME=/tmp", "-e", "CONFORMANCE_SERVER="+suiteURL, "-e", "CONFORMANCE_DEV_MODE=1",
 		"-e", "CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000",
 		"-v", scriptsDir+":/scripts:ro", "-v", cfgDir+":/config:ro", "-v", exportDir+":/export",
-		runnerImage, "sh", "-c", script, "sh", Plan, "/config/config.json")
+		runnerImage, "python", "/scripts/run-test-plan.py", "--export-dir", "/export", Plan, "/config/config.json")
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		return err
@@ -301,6 +311,20 @@ func runPlan(ctx context.Context, scriptsDir, out, export string) error {
 	zips, _ := filepath.Glob(filepath.Join(export, "*.zip"))
 	if len(zips) == 0 {
 		return fmt.Errorf("run-test-plan.py exported nothing to %s (%v); see run-test-plan.log", export, err)
+	}
+	return nil
+}
+
+// runnerBuild builds runnerImage if it does not exist.
+func runnerBuild(ctx context.Context, log io.Writer) error {
+	if exec.CommandContext(ctx, "docker", "image", "inspect", runnerImage).Run() == nil {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "docker", "build", "-t", runnerImage, "-")
+	cmd.Stdin = strings.NewReader(runnerDockerfile)
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker build %s: %w", runnerImage, err)
 	}
 	return nil
 }
