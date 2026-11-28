@@ -4,10 +4,11 @@
 // whatever the bench returns, so they change between runs of one program.
 //
 // The steps of a group start together after a barrier, each after its offset;
-// groups run one after the other. Every group except the posterior one also
-// carries one operation of each noise client (kind noise, valid operations on
-// another user): the posterior phase holds only refreshes the model requires
-// rejecting (§8).
+// groups run one after the other. Every group except the posterior and
+// reuso-inyectado ones also carries one operation of each noise client (kind
+// noise, valid operations on another user): the posterior phase holds only
+// refreshes the model requires rejecting (§8), and reuso-inyectado only the
+// injected reuses of sello metrics.
 package gen
 
 import (
@@ -170,7 +171,7 @@ func (b *builder) group(wait time.Duration, phase string, steps ...Step) []int {
 		g.Steps = append(g.Steps, s)
 	}
 	noisy := b.p.Noisy
-	if phase == "posterior" {
+	if phase == "posterior" || phase == "reuso-inyectado" {
 		noisy = nil
 	}
 	for _, c := range noisy {
@@ -277,6 +278,47 @@ func (b *builder) codeDoubleExchange() {
 		conc = append(conc, onSession(c, "code_exchange", l))
 	}
 	b.group(0, "concurrente", conc...)
+}
+
+// Inject builds the program of sello metrics: r victim sessions, each on its
+// own client and rotated twice, and, OutsideWait later, the first token of
+// every session presented again in the phase reuso-inyectado. Each is a reuse
+// outside the window that is not the parent of the active token, so the
+// server must reject it with the reuse error (S4): r injected reuses on
+// distinct sessions.
+func Inject(seed uint64, r int) (*Program, error) {
+	if r < 1 || r > 64 {
+		return nil, fmt.Errorf("--inject must be between 1 and 64, got %d", r)
+	}
+	rng := rand.New(rand.NewPCG(seed, seed^0x5e110))
+	p := &Program{Scenario: "metrics", Seed: seed, N: r}
+	p.Victim = User{Email: fmt.Sprintf("victim-%016x@gen.sello.test", rng.Uint64()), Password: password(rng)}
+	p.Noise = User{Email: fmt.Sprintf("noise-%016x@gen.sello.test", rng.Uint64()), Password: password(rng)}
+	p.NewPassword = password(rng)
+	for i := range NoiseClients {
+		p.Noisy = append(p.Noisy, client(r+1+i))
+	}
+	b := &builder{r: rng, p: p, lastNoise: map[string]int{}}
+	cl := b.clients()
+	var logins []Step
+	for _, c := range cl {
+		logins = append(logins, login(c))
+	}
+	ls := b.group(0, "inicio", logins...)
+	prev := ls
+	for range 2 {
+		var rot []Step
+		for i, c := range cl {
+			rot = append(rot, refresh(c, Ref{Op: prev[i], Returned: true}))
+		}
+		prev = b.group(0, "rotacion", rot...)
+	}
+	var reuse []Step
+	for i, c := range cl {
+		reuse = append(reuse, refresh(c, Ref{Op: ls[i]}))
+	}
+	b.group(OutsideWait, "reuso-inyectado", reuse...)
+	return p, nil
 }
 
 // posterior presents tokens, each from its own client; the model requires

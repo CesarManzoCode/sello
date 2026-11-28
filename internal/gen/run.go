@@ -30,14 +30,15 @@ type outcome struct {
 }
 
 type runner struct {
-	rec    *httprec.Recorder
-	p      *Program
-	admin  string
-	recs   []history.Record
-	pos    map[int]int // op id -> index in recs
-	outs   []outcome   // indexed by op id
-	client *oauthdrv.Client
-	grant  oauthdrv.Grant // the code redeemed by every code_exchange step
+	rec     *httprec.Recorder
+	p       *Program
+	admin   string
+	recs    []history.Record
+	pos     map[int]int // op id -> index in recs
+	outs    []outcome   // indexed by op id
+	client  *oauthdrv.Client
+	grant   oauthdrv.Grant // the code redeemed by every code_exchange step
+	observe func(kind string, status int, body []byte)
 }
 
 // Run creates the users of p through the admin API and executes its groups
@@ -46,12 +47,19 @@ type runner struct {
 // transport failure, or a setup operation (user creation, login, factor
 // enrollment) that did not succeed.
 func Run(ctx context.Context, p *Program, rec *httprec.Recorder) ([]history.Record, error) {
+	return RunObserved(ctx, p, rec, nil)
+}
+
+// RunObserved is Run that also passes the kind (login, refresh, ...; noise
+// steps by the operation they make) and the last response of every step to
+// observe, if not nil, as soon as the step completes.
+func RunObserved(ctx context.Context, p *Program, rec *httprec.Recorder, observe func(kind string, status int, body []byte)) ([]history.Record, error) {
 	admin, err := stack.AdminToken()
 	if err != nil {
 		return nil, err
 	}
 	steps := p.Steps()
-	r := &runner{rec: rec, p: p, admin: admin, recs: make([]history.Record, len(steps)), pos: map[int]int{}}
+	r := &runner{rec: rec, p: p, admin: admin, recs: make([]history.Record, len(steps)), pos: map[int]int{}, observe: observe}
 	last := 0
 	for i, s := range steps {
 		r.pos[s.Op], last = i, max(last, s.Op)
@@ -200,6 +208,9 @@ func (r *runner) step(ctx context.Context, s Step) error {
 		return fmt.Errorf("op %d (%s %s): %w", s.Op, s.Client, s.Kind, err)
 	}
 	last := resps[len(resps)-1]
+	if r.observe != nil {
+		r.observe(kind, last.Status, last.Body)
+	}
 	h.Result = result(last)
 	out.refresh, out.session = h.Result.RefreshToken, h.Result.SessionID
 	var body struct {
