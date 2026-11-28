@@ -52,6 +52,7 @@ const usage = `usage:
   sello migrate --from vA --to vB [--dbs M] [--traffic] [--out DIR]
   sello client ts --seed S [--out DIR]
   sello client nextjs --seed S [--out DIR]
+  sello client django --seed S [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.

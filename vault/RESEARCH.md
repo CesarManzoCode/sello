@@ -325,3 +325,16 @@ Verificado el 2026-11-28 en esta máquina y en el código y la documentación qu
 - [hecho] `@supabase/auth-js` 2.119.2, `GoTrueClient.js:3207-3242`: `refreshSession()` sin argumentos toma la sesión del almacenamiento (las cookies) y canjea su `refresh_token`; sin la opción `lock` el cliente no usa lock (`:197-208`). Cada petición crea su propio cliente, así que las peticiones concurrentes no comparten coordinación.
 - [hecho] Imagen `node:26.13.0-slim` (`docker run`): `node` v26.13.0, `npm` 11.20.0, sin `corepack` en `/usr/local/bin`; el Dockerfile instala pnpm 11.25.0 con `npm install --global`.
 - [hecho] `docker run --help` lista `--network`, `--network-alias`, `-p`, `-v`, `-e`, `-d`, `--rm` y `--name`.
+
+## 26. Cliente Django y `sello client django` (K3, mini sprint k3-06)
+
+Verificado el 2026-11-28 en esta máquina y en el código de la rueda que `pip download --no-deps Django==6.1.3` bajó de PyPI dentro de `python:3.14.10-slim` (Python 3.14.10).
+
+- [hecho] `django-6.1.3-py3-none-any.whl`, sha256 `a0530e3fdac55d34ccc5893c36f6c57d7a7083064f3d414537e51473648b3290`; `METADATA` pide `asgiref>=3.9.1` y `sqlparse>=0.5.0`, que `pip install -r requirements.txt` resuelve sin fijar.
+- [hecho] `django/core/management/commands/runserver.py:39-61`: argumentos `addrport` (`ipaddr:port`), `--ipv6`, `--nothreading` y `--noreload`. Sin `django.contrib.staticfiles` en `INSTALLED_APPS` se usa este `runserver`.
+- [hecho] `django/contrib/sessions/backends/signed_cookies.py`: la sesión vive en la cookie firmada (`signing.loads` con sal propia), sin base de datos. `global_settings.py`: `DATABASES = {}` (línea 185), `ALLOWED_HOSTS = []` (35), `SESSION_ENGINE` por defecto `...backends.db` (510), serializador JSON (515).
+- [hecho] `django/test/testcases.py:196-205`: `SimpleTestCase` con `databases = set()`; `django/test/runner.py:785`: `DiscoverRunner` busca `test*.py` por defecto, así que `python manage.py test` encuentra `clients/django/tests.py`.
+- [hecho] `django/http/response.py:638`: `HttpResponseRedirect` admite los esquemas `http`, `https` y `ftp`.
+- [hecho] En `python:3.14.10-slim`: `datetime.UTC`, `urllib.error.HTTPError.headers` y `threading.Barrier` existen; `isoformat(timespec="microseconds")` da el sufijo `+00:00`, que el cliente cambia por `Z`.
+- [hecho] El servidor OAuth devuelve `state` en la query del `redirect_url` (`buildSuccessRedirectURL`, `authorize.go:570`, §16). El cliente registrado usa `oauthdrv.RedirectURI` (`http://localhost/callback`), que nunca se sigue: sello entrega la query del `redirect_url` a `GET /callback` de Django, que canjea con esa misma `redirect_uri`.
+- [hecho] Banderas de Docker: `--network-alias`, `-p`, `-d` y `--name` (§25) y `-u/--user` (§21) ya estaban verificadas.

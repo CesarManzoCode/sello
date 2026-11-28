@@ -36,6 +36,9 @@ func clientCmd(ctx context.Context, args []string, fl *flag.FlagSet, stdout, std
 	if len(args) >= 2 && args[1] == "nextjs" {
 		return nextjsCmd(ctx, args, fl, stdout, stderr)
 	}
+	if len(args) >= 2 && args[1] == "django" {
+		return djangoCmd(ctx, args, fl, stdout, stderr)
+	}
 	out := fl.String("out", "", "run directory")
 	seed := fl.Uint64("seed", 0, "seed of the program")
 	if len(args) < 2 || args[1] != "ts" || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
@@ -108,7 +111,7 @@ func clientCmd(ctx context.Context, args []string, fl *flag.FlagSet, stdout, std
 func tsExec(harness string, stderr io.Writer) execFunc {
 	return func(ctx context.Context, prog *gen.Program, dir string) ([]history.Record, error) {
 		path := filepath.Join(dir, "schedule.json")
-		if err := writeSchedule(path, prog); err != nil {
+		if err := writeSchedule(path, harnessURL, prog); err != nil {
 			return nil, err
 		}
 		cmd := exec.CommandContext(ctx, "node", harness, path, dir)
@@ -159,7 +162,8 @@ type scheduleRef struct {
 	Returned bool `json:"returned"`
 }
 
-func writeSchedule(path string, prog *gen.Program) error {
+// writeSchedule writes schedule.json for prog with auth at url.
+func writeSchedule(path, url string, prog *gen.Program) error {
 	anon, err := stack.AnonToken()
 	if err != nil {
 		return err
@@ -169,7 +173,7 @@ func writeSchedule(path string, prog *gen.Program) error {
 		return err
 	}
 	s := schedule{
-		URL: harnessURL, AnonKey: anon, AdminKey: admin,
+		URL: url, AnonKey: anon, AdminKey: admin,
 		Victim:      scheduleUser{prog.Victim.Email, prog.Victim.Password},
 		Noise:       scheduleUser{prog.Noise.Email, prog.Noise.Password},
 		NewPassword: prog.NewPassword,
