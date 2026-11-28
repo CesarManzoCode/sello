@@ -363,3 +363,7 @@ Verificado el 2026-11-28 en esta máquina (Docker 29.9.3, nftables v1.1.7, Linux
 - [hecho] Wiki de nftables, «Netfilter hooks» (leída el 2026-11-28): el tráfico generado por procesos locales recorre `output` y `postrouting`; el que no va dirigido a la máquina recorre `prerouting`, `forward` y `postrouting`.
 - [hipótesis] El tráfico de los contenedores hacia fuera se enruta por el anfitrión y pasa por `forward`, no por `output`; la tabla `sello_offline` no lo descarta. No se ha medido.
 - [no verificado] La sintaxis `ip6 daddr { prefijo }`: la página solo muestra el ejemplo IPv4; esta máquina no tiene redes del proyecto con IPv6.
+
+## RFC en formato supabase/rfcs (K3, mini sprint k3-09)
+
+- [hecho] `gh api repos/supabase/rfcs/contents/0000-template.md?ref=326f52846985f34a8dcdc10e2aada87a7a3554ba` (leído 2026-11-28): la plantilla abre con cuatro viñetas (`Feature Name`, `Start Date`, `RFC PR`, `Supabase Issue`) y cada sección es un encabezado de nivel 1 (`# Summary`) seguido de un ancla de referencia (`[summary]: #summary`). El árbol de ese commit tiene `0000-template.md` y `rfc/0001-rfc-process.md`.

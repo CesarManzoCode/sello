@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] - k3
+
+### Añadido
+
+- `rfc/0001-auth-session-invariant-tests.md`, RFC en el formato de `0000-template.md` de supabase/rfcs (commit `326f528`), en inglés: invariantes de sesión y refresh token escritos, pruebas concurrentes de caja negra contra un modelo y un reproductor por advisory publicado. Cada propuesta cita archivos de `runs/check/k1` y `runs/check/k2` y los advisories públicos; no incluye ningún hallazgo pendiente de reporte.
+- `sello metrics`, `sello migrate` (con `--dbs` y `--traffic`), `sello client ts|nextjs|django`, `sello k8s` y `sello all` (con `--mem-limit` y `--offline`), de los mini sprints k3-01 a k3-08. No hay corrida de cierre de K3 en `runs/`, así que esta entrada no trae resultados medidos.
+- `sello rfc-check <archivo>`: imprime `SECCION <nombre> PRESENTE|FALTA` por cada sección de la plantilla (encabezado de nivel 1 exacto) y sale 0 si están todas.
+
 ## [k2] - 2026-11-28
 
 ### Añadido
