@@ -11,6 +11,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Cobertura de trazabilidad (C3) que tiene el código: 1149 cláusulas en `norms/clauses.json`, 508 aplicables y 641 no aplicables con su motivo; 182 casos registrados, 168 normativos que citan cláusulas aplicables y 14 documentados (correo, reglas S5 y S6 del modelo y casos de redirección). Toda cláusula aplicable tiene al menos un caso que la cita y las reglas S1–S4, S7, S8 y S9 del modelo citan RFC 6749, OAuth 2.1 y RFC 9700. `internal/trace/coverage_test.go` lo comprueba sobre el registro real.
 - Casos nuevos: `authcode.credencial-usuario-protegida`, `authcode.refresco-alcance-reducido`, `jwt.fuera-bmp`, `rp.private-key-jwt`, `rp.userinfo-sin-id-token`, `saml.cifrada`, `saml.cifrada-sin-assertion`, `saml.audiencia-referencia` y `saml.un-solo-uso`. El IdP OIDC de fixtures gana UserInfo y registro de peticiones; el SAML, aserciones cifradas para el SP.
 
+### Corregido
+
+- `sello conformance` salía 2 porque el servidor de la Conformance Suite rechazaba como no-https cada petición que nginx le reenviaba desde la subred del banco; el servidor ahora confía en esa subred como proxy. Además, `run-test-plan.py` abortaba sin exportar tras tres módulos seguidos en `INTERRUPTED` (los que no llegan al código porque el plan no manda PKCE); sello sube ese límite y el plan corre completo.
+- El IdP OIDC de fixtures vuelve a responder el discovery por HTTP en 59000 además de HTTPS.
+- `jwt.PublicKey` exportaba la clave del JWKS a un destino que jwx v3 no acepta y `sello suite jwt` salía 2.
+
 ## [k1] - 2026-11-27
 
 ### Añadido

@@ -81,10 +81,11 @@ func rsaValid(pub *rsa.PublicKey, token string) bool {
 }
 
 func TestEveryCaseCitesAClause(t *testing.T) {
-	if len(Order) != 6 || len(Clauses) != len(Order) {
-		t.Errorf("%d cases, %d clause lists", len(Order), len(Clauses))
+	cases := append(append(append([]string{}, Order...), Issued, NonBMP), Forged...)
+	if len(Order) != 6 || len(Clauses) != len(cases) {
+		t.Errorf("%d contract cases, %d cases, %d clause lists", len(Order), len(cases), len(Clauses))
 	}
-	for _, id := range Order {
+	for _, id := range cases {
 		if len(Clauses[id]) == 0 {
 			t.Errorf("%s cites no clause", id)
 		}

@@ -477,11 +477,11 @@ func PublicKey(token string, jwks []byte) (*rsa.PublicKey, error) {
 	if !ok {
 		return nil, fmt.Errorf("kid %q not in the JWKS", kid)
 	}
-	var pub *rsa.PublicKey
+	var pub rsa.PublicKey
 	if err := jwk.Export(k, &pub); err != nil {
 		return nil, err
 	}
-	return pub, nil
+	return &pub, nil
 }
 
 // ---------- manipulated tokens ----------

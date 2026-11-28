@@ -266,6 +266,12 @@ func digest(b []byte) string {
 // with httpx 0.29.0 and pyparsing 3.3.3, exporting to export. Its output goes
 // to out/run-test-plan.log. The script exits 1 on unexpected failures of the
 // plan, which are results, so only a missing export is an error.
+//
+// The script aborts the run without exporting after
+// CONFORMANCE_MAX_CONSECUTIVE_FAILURES (default 3) modules in a row end
+// INTERRUPTED, taking it for a dead server. Here they end INTERRUPTED because
+// the plan sends no PKCE and /oauth/authorize requires it (LIMITATIONS.md),
+// so the limit is set above the size of the plan and every module runs.
 func runPlan(ctx context.Context, scriptsDir, out, export string) error {
 	logf, err := os.Create(filepath.Join(out, "run-test-plan.log"))
 	if err != nil {
@@ -285,6 +291,7 @@ func runPlan(ctx context.Context, scriptsDir, out, export string) error {
 	err = docker(ctx, logf, nil, "run", "--rm", "--network", "sello",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-e", "HOME=/tmp", "-e", "CONFORMANCE_SERVER="+suiteURL, "-e", "CONFORMANCE_DEV_MODE=1",
+		"-e", "CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000",
 		"-v", scriptsDir+":/scripts:ro", "-v", cfgDir+":/config:ro", "-v", exportDir+":/export",
 		runnerImage, "sh", "-c", script, "sh", Plan, "/config/config.json")
 	var exit *exec.ExitError

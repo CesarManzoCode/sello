@@ -6,7 +6,8 @@
 # tag, MongoDB keeps its data in tmpfs instead of ./mongo/data, nginx publishes
 # on 127.0.0.1, and nginx and server also join the external "sello" network so
 # the suite's browser reaches auth.sello.test and consent.sello.test and the
-# runner container reaches localhost.emobix.co.uk.
+# runner container reaches localhost.emobix.co.uk, and the server trusts the
+# X-Forwarded-* headers of nginx when it arrives from the bench subnet.
 services:
   mongodb:
     image: ${MONGODB_IMAGE:-mongo:6.0.13}
@@ -54,6 +55,12 @@ services:
       OIDC_GOOGLE_SECRET: ${OIDC_GOOGLE_SECRET:-google-secret}
       OIDC_GITLAB_CLIENTID: ${OIDC_GITLAB_CLIENTID:-gitlab-client}
       OIDC_GITLAB_SECRET: ${OIDC_GITLAB_SECRET:-gitlab-secret}
+      # sello: nginx resolves "server" on the bench network, 192.0.2.0/24
+      # (vault/adr/0010-proveedor-oidc-personalizado.md), which is not in the
+      # default server.tomcat.remoteip.internal-proxies of Spring Boot 4.0.9;
+      # without it Tomcat ignores X-Forwarded-Proto and the suite answers 500
+      # to every request. This is that default plus 192.0.2.0/24.
+      SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: "10.0.0.0/8, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, fc00::/7, 172.16.0.0/12, ::1/128, 127.0.0.0/8, fe80::/10, 192.0.2.0/24"
     # sello: the bench network, where auth.sello.test and consent.sello.test live.
     networks:
       default:
