@@ -50,6 +50,7 @@ const usage = `usage:
   sello conformance [--out DIR]
   sello metrics --seed S --inject R [--out DIR]
   sello migrate --from vA --to vB [--dbs M] [--traffic] [--out DIR]
+  sello k8s --seed S [--out DIR]
   sello client ts --seed S [--out DIR]
   sello client nextjs --seed S [--out DIR]
   sello client django --seed S [--out DIR]
@@ -103,6 +104,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return migrateCmd(ctx, args, fl, stdout, stderr)
 	case "client":
 		return clientCmd(ctx, args, fl, stdout, stderr)
+	case "k8s":
+		return k8sCmd(ctx, args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2

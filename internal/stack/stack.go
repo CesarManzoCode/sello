@@ -267,6 +267,16 @@ func extract() (dir, hash string, err error) {
 	return dir, hash, nil
 }
 
+// FixturesImage builds sello/fixtures:<hash> of the embedded files if it does
+// not exist and returns its name.
+func FixturesImage(ctx context.Context, log io.Writer) (string, error) {
+	b, err := open("", DefaultRTVersion, log)
+	if err != nil {
+		return "", err
+	}
+	return "sello/fixtures:" + b.hash, b.buildFixtures(ctx)
+}
+
 func (b *bench) buildFixtures(ctx context.Context) error {
 	image := "sello/fixtures:" + b.hash
 	if exec.CommandContext(ctx, "docker", "image", "inspect", image).Run() == nil {

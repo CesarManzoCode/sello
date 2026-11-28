@@ -1,0 +1,74 @@
+# supabase/auth v2.199.0 in kind (deploy/compose.yaml service auth): the
+# environment of deploy/auth.env from the auth-env ConfigMap, the refresh token
+# algorithm 1 and the OIDC fixtures certificate; 9999 and 9100 on the host.
+# The init container waits for Postgres, as depends_on does in Compose.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+spec:
+  clusterIP: 10.96.100.11
+  selector:
+    app: auth
+  ports:
+    - name: api
+      port: 9999
+    - name: metrics
+      port: 9100
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+    spec:
+      hostAliases:
+        - ip: 10.96.100.11
+          hostnames: ["auth.sello.test"]
+        - ip: 10.96.100.12
+          hostnames: ["db.sello.test"]
+        - ip: 10.96.100.13
+          hostnames: ["mail.sello.test"]
+        - ip: 10.96.100.14
+          hostnames: ["idp.sello.test", "consent.sello.test"]
+      initContainers:
+        - name: wait-db
+          image: postgres:15.20
+          imagePullPolicy: Never
+          command: ["sh", "-c", "until pg_isready -h db.sello.test -p 5432 -U postgres; do sleep 1; done"]
+      containers:
+        - name: auth
+          image: supabase/auth:v2.199.0
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: auth-env
+          env:
+            - name: GOTRUE_SECURITY_REFRESH_TOKEN_ALGORITHM_VERSION
+              value: "1"
+            - name: SSL_CERT_FILE
+              value: /etc/sello/idp-oidc-tls.crt
+          ports:
+            - containerPort: 9999
+              hostPort: 9999
+            - containerPort: 9100
+              hostPort: 9100
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/sello
+              readOnly: true
+      volumes:
+        - name: tls
+          configMap:
+            name: sello-files
+            items:
+              - key: idp-oidc-tls.crt
+                path: idp-oidc-tls.crt

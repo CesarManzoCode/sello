@@ -78,7 +78,7 @@ Toda versión, bandera o formato que usa sello sale de esta lista. Cada entrada 
 | psql | 18.7 | `psql --version` |
 | GNU Make / git / gh / curl / jq | 4.4.1 / 2.56.1 / 2.104.0 / 8.23.0 / 1.8.2 | `--version` |
 | nftables | v1.1.7 en `/usr/bin/nft` | `nft --version` |
-| kind / kubectl | no instalados; en el repositorio `extra` de Arch: kind 0.33.0-1, kubectl 1.37.2-1 | `pacman -Si kind kubectl` |
+| kind / kubectl | kind 0.33.0 en `/usr/bin/kind`; kubectl Client v1.37.2 (Kustomize v5.8.1) en `/usr/bin/kubectl` (observado el 2026-11-28; antes no estaban instalados) | `kind --version`, `kubectl version --client` |
 
 - [hecho] kind v0.33.0 es el último release (2026-08-26, `gh api repos/kubernetes-sigs/kind/releases/latest`); Kubernetes v1.37.3 es el último release.
 
@@ -338,3 +338,16 @@ Verificado el 2026-11-28 en esta máquina y en el código de la rueda que `pip d
 - [hecho] En `python:3.14.10-slim`: `datetime.UTC`, `urllib.error.HTTPError.headers` y `threading.Barrier` existen; `isoformat(timespec="microseconds")` da el sufijo `+00:00`, que el cliente cambia por `Z`.
 - [hecho] El servidor OAuth devuelve `state` en la query del `redirect_url` (`buildSuccessRedirectURL`, `authorize.go:570`, §16). El cliente registrado usa `oauthdrv.RedirectURI` (`http://localhost/callback`), que nunca se sigue: sello entrega la query del `redirect_url` a `GET /callback` de Django, que canjea con esa misma `redirect_uri`.
 - [hecho] Banderas de Docker: `--network-alias`, `-p`, `-d` y `--name` (§25) y `-u/--user` (§21) ya estaban verificadas.
+
+## 27. Kubernetes local con kind y `sello k8s` (K3, mini sprint k3-07)
+
+Verificado el 2026-11-28 con `--help` de kind 0.33.0 y kubectl v1.37.2 en esta máquina y en el código de los tags (`gh api repos/<repo>/contents/<ruta>?ref=<tag>`): kind `v0.33.0` (`407a9675e6d9af1200b5f57f9ca52ec6cdacce74`), kubernetes `v1.37.2` (`c50e5395f1ae2d4a2c05f28fdcc38c0916cc1a32`).
+
+- [hecho] `kind create cluster --name NOMBRE --config ARCHIVO --wait DURACIÓN` (`--wait` espera el nodo de control; «Non-zero values should contain a corresponding time unit»). `kind delete cluster --name NOMBRE` es idempotente: «if the cluster is already gone it will just return success». `kind load docker-image <IMAGE> [IMAGE...] --name NOMBRE` carga imágenes del Docker local en los nodos (`site/content/docs/user/quick-start.md` del tag, con el ejemplo `kind load docker-image my-app:latest --name test-cluster`).
+- [hecho] Configuración de kind (`pkg/apis/config/v1alpha4/types.go` del tag): `kind: Cluster`, `apiVersion: kind.x-k8s.io/v1alpha4` (ejemplos de `site/content/docs/user/configuration.md`), `name`, `nodes[].role`, `nodes[].extraPortMappings[]` con `containerPort`, `hostPort`, `listenAddress` y `protocol` (`TCP|UDP|SCTP`), y `networking.serviceSubnet`, cuyo valor por defecto en IPv4 es `10.96.0.0/16` (`default.go:66-67`). La documentación de configuración muestra un pod con `hostPort` alcanzado por un `extraPortMappings` del nodo con el mismo `containerPort`; `deploy/k8s/` usa ese camino porque los puertos del contrato quedan fuera del rango de `NodePort`.
+- [hecho] El contexto de kubeconfig que crea kind es `kind-<nombre>` (`pkg/cluster/internal/kubeconfig/internal/kubeconfig/helpers.go:25`); `sello k8s` pasa `--context kind-sello` (opción global de `kubectl options`).
+- [hecho] kubectl v1.37.2 (`--help` local): `kubectl create configmap NOMBRE --from-env-file=RUTA` y `--from-file=[clave=]ruta`; `kubectl apply -f -` lee de la entrada estándar; `kubectl get pods -A` (`-A, --all-namespaces`). `processEnvFileLine` (`staging/src/k8s.io/kubectl/pkg/cmd/util/env_file.go` del tag) salta líneas vacías y las que empiezan con `#`, y toma literal todo lo que sigue al primer `=`, así que los JWK en JSON de `deploy/auth.env` llegan sin cambios.
+- [hecho] `docker pull NOMBRE[:TAG]` (`docker pull --help`, Docker 29.9.3) para las imágenes que falten antes de `kind load docker-image`.
+- [hipótesis] Con nombres `*.sello.test` resueltos por `hostAliases` hacia ClusterIP fijas de `10.96.100.0/24`, `hostPort` en cada pod e `imagePullPolicy: Never`, el banco en kind responde en los mismos URL que el de Compose y `refresh-race` corre sin cambios. Se confirma al correr C27; no hay corrida todavía.
+- [no verificado] La documentación publicada de kubectl 1.37 en kubernetes.io no se leyó; las banderas salen de `--help` del binario 1.37.2 y del código del tag.
+
