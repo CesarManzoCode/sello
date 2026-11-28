@@ -33,6 +33,9 @@ const harnessURL = "http://127.0.0.1:9999"
 // prints "<scenario> CRUDO <verdict> TS <verdict>" and exits 0 only if every
 // pair of model verdicts is equal.
 func clientCmd(ctx context.Context, args []string, fl *flag.FlagSet, stdout, stderr io.Writer) int {
+	if len(args) >= 2 && args[1] == "nextjs" {
+		return nextjsCmd(ctx, args, fl, stdout, stderr)
+	}
 	out := fl.String("out", "", "run directory")
 	seed := fl.Uint64("seed", 0, "seed of the program")
 	if len(args) < 2 || args[1] != "ts" || fl.Parse(args[2:]) != nil || fl.NArg() != 0 {
