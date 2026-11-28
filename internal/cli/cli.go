@@ -54,6 +54,7 @@ const usage = `usage:
   sello client ts --seed S [--out DIR]
   sello client nextjs --seed S [--out DIR]
   sello client django --seed S [--out DIR]
+  sello all [--mem-limit B] [--offline] [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.
@@ -106,6 +107,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return clientCmd(ctx, args, fl, stdout, stderr)
 	case "k8s":
 		return k8sCmd(ctx, args, fl, stdout, stderr)
+	case "all":
+		return allCmd(ctx, args, fl, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n%s", args[0], usage)
 		return 2
