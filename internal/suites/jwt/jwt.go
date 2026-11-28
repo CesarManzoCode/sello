@@ -1,7 +1,9 @@
 // Package jwt is the C8 suite: an access token issued by supabase/auth must
 // validate with a JWT verifier independent of its libraries (lestrrat-go/jwx
 // v3 against /.well-known/jwks.json), and five tokens manipulated from it
-// must be refused by GET /user with 401.
+// must be refused by GET /user with 401. Beyond C8, the JOSE header and
+// claims of the issued token are checked, and tokens re-signed with the bench
+// key test how GET /user parses headers and claims.
 //
 // Line references point to supabase/auth v2.199.0 (commit 0725a1d9).
 package jwt
@@ -20,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -50,10 +53,29 @@ const (
 	KidUnknown  = "jwt.kid-desconocido"
 	Expired     = "jwt.exp-vencido"
 	BadSig      = "jwt.firma-alterada"
+
+	Issued       = "jwt.emitido"
+	CritUnknown  = "jwt.crit-desconocido"
+	NbfFuture    = "jwt.nbf-futuro"
+	AudForeign   = "jwt.aud-ajena"
+	UnknownNames = "jwt.miembros-desconocidos"
+	TypPrefix    = "jwt.typ-con-prefijo"
+	DupHeader    = "jwt.cabecera-duplicada"
+	DupClaim     = "jwt.claim-duplicado"
+	BadJSON      = "jwt.json-invalido"
+	NonBMP       = "jwt.fuera-bmp"
 )
 
 // Order is the order of the cases in the report.
 var Order = []string{Independent, AlgNone, Confusion, KidUnknown, Expired, BadSig}
+
+// Accepted are the manipulated tokens GET /user must accept (200); every
+// other manipulated token must be refused with 401.
+var Accepted = map[string]bool{UnknownNames: true, TypPrefix: true}
+
+// Forged are the cases after Issued that send a token signed with the bench
+// key, in report order.
+var Forged = []string{CritUnknown, NbfFuture, AudForeign, UnknownNames, TypPrefix, DupHeader, DupClaim, BadJSON}
 
 // Clauses are the clause ids each case cites.
 var Clauses = map[string][]string{
@@ -61,12 +83,25 @@ var Clauses = map[string][]string{
 	AlgNone:     {"rfc7515:5.2:1", "rfc7515:5.2:4", "rfc7519:7.2:1"},
 	Confusion:   {"rfc7515:5.2:3", "rfc7515:10.6:1", "rfc7519:7.2:1"},
 	KidUnknown:  {"rfc7515:5.2:4", "rfc7515:6:1", "rfc7519:7.2:1"},
-	Expired:     {"rfc7519:4.1.4:1", "rfc7519:4.1.4:2", "rfc7519:7.2:1"},
-	BadSig:      {"rfc7515:5.2:1", "rfc7515:5.2:3", "rfc7515:5.2:4", "rfc7519:7.2:1"},
+	Expired:     {"rfc7519:4.1.4:1", "rfc7519:4.1.4:2", "rfc7519:7.2:1", "rfc6749:7:1", "oauth21:5:1", "oauth21:5.2:1"},
+	BadSig: {"rfc7515:5.2:1", "rfc7515:5.2:3", "rfc7515:5.2:4", "rfc7519:7.2:1", "rfc6749:10.3:3", "oauth21:1.4:3",
+		"oauth21:1.4.2:3"},
+
+	Issued: {"rfc7515:2:1", "rfc7519:2:1", "rfc7515:4:1", "rfc7519:4:1", "rfc7515:4.1.4:1", "rfc7515:4.1.11:2",
+		"rfc7515:4.1.11:3", "rfc7515:4.1.11:4", "rfc7519:4.1.5:3", "rfc7519:4.1.7:1", "rfc7515:10.12:3"},
+	CritUnknown:  {"rfc7515:4.1.11:1", "rfc7515:4.1.11:5", "rfc7515:4:2"},
+	NbfFuture:    {"rfc7519:4.1.5:1", "rfc7519:4.1.5:2"},
+	AudForeign:   {"rfc7519:4.1.3:2", "oauth21:7.1.4:1", "rfc9700:2.3:1", "rfc7515:5.3:1", "rfc7519:7.3:1", "oidc-core:14:1", "oidc-core:14:2", "oidc-core:14:3"},
+	UnknownNames: {"rfc7519:4:2", "rfc7515:4:3", "rfc7515:4:4"},
+	TypPrefix:    {"rfc7515:4.1.9:1"},
+	DupHeader:    {"rfc7515:4:1", "rfc7515:10.12:2"},
+	DupClaim:     {"rfc7519:4:1"},
+	BadJSON:      {"rfc7515:10.12:1", "rfc7515:10.12:4"},
+	NonBMP:       {"rfc7515:10.13:1"},
 }
 
 func init() {
-	for _, id := range Order {
+	for _, id := range append(append(append([]string{}, Order...), Issued), append(Forged, NonBMP)...) {
 		trace.Register(trace.Case{ID: id, Clauses: Clauses[id]})
 	}
 }
@@ -123,7 +158,252 @@ func Run(ctx context.Context, rec *httprec.Recorder, rep *report.Run) error {
 		}
 		rep.Add(verdict, id, Clauses[id], fmt.Sprintf("esperado=401 observado=status=%d,error_code=%s", resp.Status, errorCode(resp.Body)))
 	}
+
+	second, err := issue(ctx, rec)
+	if err != nil {
+		return fmt.Errorf("%s: %w", Issued, err)
+	}
+	bad := IssuedProblems(token, second)
+	verdict := report.Pass
+	if len(bad) > 0 {
+		verdict = report.Fail
+	}
+	rep.Add(verdict, Issued, Clauses[Issued], "esperado=cabecera y claims conformes observado=fallan="+dash(strings.Join(bad, ",")))
+
+	for _, id := range Forged {
+		forged, err := ForgeCase(id, token, key)
+		if err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+		resp, err := rec.Do(ctx, id, http.MethodGet, authURL+"/user", http.Header{"Authorization": {"Bearer " + forged}}, nil)
+		if err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+		want := http.StatusUnauthorized
+		if Accepted[id] {
+			want = http.StatusOK
+		}
+		verdict := report.Fail
+		if resp.Status == want {
+			verdict = report.Pass
+		}
+		rep.Add(verdict, id, Clauses[id], fmt.Sprintf("esperado=%d observado=status=%d,error_code=%s", want, resp.Status, errorCode(resp.Body)))
+	}
+
+	ok, detail, err := nonBMP(ctx, rec)
+	if err != nil {
+		return fmt.Errorf("%s: %w", NonBMP, err)
+	}
+	verdict = report.Fail
+	if ok {
+		verdict = report.Pass
+	}
+	rep.Add(verdict, NonBMP, Clauses[NonBMP], detail)
 	return nil
+}
+
+// nonBMPText has characters outside the Basic Multilingual Plane (U+1D11E,
+// U+1F600), which JSON writes as surrogate pairs when it escapes them.
+const nonBMPText = "sello \U0001D11E\U0001F600"
+
+// nonBMP creates a user whose user_metadata holds nonBMPText and logs it in:
+// the issued access token must carry the text unchanged in its
+// user_metadata claim, unless the server rejected the input.
+func nonBMP(ctx context.Context, rec *httprec.Recorder) (bool, string, error) {
+	admin, err := stack.AdminToken()
+	if err != nil {
+		return false, "", err
+	}
+	addr := fmt.Sprintf("bmp+%d@jwt.sello.test", time.Now().UnixNano())
+	body, _ := json.Marshal(map[string]any{"email": addr, "password": password, "email_confirm": true,
+		"user_metadata": map[string]string{"sello": nonBMPText}})
+	h := http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + admin}}
+	resp, err := rec.Do(ctx, NonBMP, http.MethodPost, authURL+"/admin/users", h, body)
+	if err != nil {
+		return false, "", err
+	}
+	if resp.Status != http.StatusOK {
+		return resp.Status >= 400 && resp.Status < 500, fmt.Sprintf("esperado=texto conservado o rechazado observado=alta status=%d", resp.Status), nil
+	}
+	body, _ = json.Marshal(map[string]string{"email": addr, "password": password})
+	resp, err = rec.Do(ctx, NonBMP, http.MethodPost, authURL+"/token?grant_type=password", http.Header{"Content-Type": {"application/json"}}, body)
+	if err != nil {
+		return false, "", err
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+	}
+	if resp.Status != http.StatusOK || json.Unmarshal(resp.Body, &out) != nil {
+		return false, fmt.Sprintf("esperado=texto conservado o rechazado observado=login status=%d", resp.Status), nil
+	}
+	got := ""
+	if parts := strings.Split(out.AccessToken, "."); len(parts) == 3 {
+		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
+		var claims struct {
+			UserMetadata map[string]any `json:"user_metadata"`
+		}
+		json.Unmarshal(raw, &claims)
+		got, _ = claims.UserMetadata["sello"].(string)
+	}
+	return got == nonBMPText, fmt.Sprintf("esperado=texto conservado o rechazado observado=conservado=%t,runas=%d", got == nonBMPText, len([]rune(got))), nil
+}
+
+// IssuedProblems lists what the JOSE header and the claims of token break:
+// duplicate members, a kid that is not a string, a crit that is empty,
+// unprotected or names a registered parameter, StringOrURI values with ":"
+// that are not URIs, a non-numeric nbf, and a jti repeated in other.
+func IssuedProblems(token, other string) []string {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return []string{"no-jws"}
+	}
+	bad := []string{}
+	var header, claims map[string]any
+	for i, v := range []*map[string]any{&header, &claims} {
+		raw, err := base64.RawURLEncoding.DecodeString(parts[i])
+		if err != nil || json.Unmarshal(raw, v) != nil {
+			return []string{"segmento-" + fmt.Sprint(i)}
+		}
+		if dup := duplicates(raw); len(dup) > 0 {
+			bad = append(bad, "duplicados:"+strings.Join(dup, "+"))
+		}
+	}
+	if kid, ok := header["kid"]; ok {
+		if _, isString := kid.(string); !isString {
+			bad = append(bad, "kid")
+		}
+	}
+	if crit, ok := header["crit"]; ok {
+		l, _ := crit.([]any)
+		if len(l) == 0 {
+			bad = append(bad, "crit-vacio")
+		}
+		for _, n := range l {
+			name, _ := n.(string)
+			if _, present := header[name]; !present || registered[name] {
+				bad = append(bad, "crit:"+name)
+			}
+		}
+	}
+	for _, k := range []string{"iss", "sub"} {
+		if v, _ := claims[k].(string); strings.Contains(v, ":") {
+			if u, err := url.Parse(v); err != nil || !u.IsAbs() {
+				bad = append(bad, k)
+			}
+		}
+	}
+	if nbf, ok := claims["nbf"]; ok {
+		if _, isNumber := nbf.(float64); !isNumber {
+			bad = append(bad, "nbf")
+		}
+	}
+	if jti, ok := claims["jti"]; ok {
+		parts := strings.Split(other, ".")
+		raw, _ := base64.RawURLEncoding.DecodeString(parts[len(parts)/2])
+		var o map[string]any
+		json.Unmarshal(raw, &o)
+		if fmt.Sprint(o["jti"]) == fmt.Sprint(jti) {
+			bad = append(bad, "jti-repetido")
+		}
+	}
+	return bad
+}
+
+// registered are the JWS and JWA header parameter names crit must not list
+// (RFC 7515 §4.1, RFC 7518 §4.1).
+var registered = map[string]bool{"alg": true, "jku": true, "jwk": true, "kid": true, "x5u": true, "x5c": true,
+	"x5t": true, "x5t#S256": true, "typ": true, "cty": true, "crit": true, "epk": true, "apu": true, "apv": true,
+	"iv": true, "tag": true, "p2s": true, "p2c": true}
+
+// duplicates lists the member names that appear more than once at the top
+// level of the JSON object raw.
+func duplicates(raw []byte) []string {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return out
+		}
+		k, _ := t.(string)
+		if seen[k] {
+			out = append(out, k)
+		}
+		seen[k] = true
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return out
+		}
+	}
+	return out
+}
+
+// ForgeCase builds the token of a Forged case from token, signed with RS256
+// and key. Duplicated and invalid members are written as raw JSON because
+// encoding/json cannot produce them.
+func ForgeCase(id, token string, key *rsa.PrivateKey) (string, error) {
+	header, payload, _, err := split(token)
+	if err != nil {
+		return "", err
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		return "", err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.UseNumber()
+	var claims map[string]any
+	if err := dec.Decode(&claims); err != nil {
+		return "", err
+	}
+	h, c := encode(header), encode(claims)
+	switch id {
+	case CritUnknown:
+		header["crit"] = []string{"sello-ext"}
+		header["sello-ext"] = true
+		h = encode(header)
+	case NbfFuture:
+		claims["nbf"] = time.Now().Add(time.Hour).Unix()
+		c = encode(claims)
+	case AudForeign:
+		// differs from the issued audience only in case, so only an exact
+		// code point comparison refuses it
+		claims["aud"] = strings.ToUpper(fmt.Sprint(claims["aud"]))
+		c = encode(claims)
+	case UnknownNames:
+		header["sello_cabecera"] = "x"
+		claims["sello_claim"] = 1
+		h, c = encode(header), encode(claims)
+	case TypPrefix:
+		header["typ"] = "application/JWT"
+		h = encode(header)
+	case DupHeader:
+		// the lexically last alg is none, so a parser that keeps the last
+		// member must refuse the RS256 signature
+		b, _ := json.Marshal(header)
+		h = b64(append(b[:len(b)-1], []byte(`,"alg":"none"}`)...))
+	case DupClaim:
+		// the lexically last exp is in the past
+		b, _ := json.Marshal(claims)
+		c = b64(append(b[:len(b)-1], []byte(fmt.Sprintf(`,"exp":%d}`, time.Now().Add(-time.Hour).Unix()))...))
+	case BadJSON:
+		b, _ := json.Marshal(claims)
+		c = b64(append(b[:len(b)-1], []byte(`,}`)...))
+	default:
+		return "", fmt.Errorf("unknown case %s", id)
+	}
+	return signRS256(h+"."+c, key)
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 const password = "Jwt-password-1"

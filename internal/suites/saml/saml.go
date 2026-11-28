@@ -80,8 +80,9 @@ var Clauses = map[string][]string{
 	Expired:          {"saml-core:2.3.3:2", "saml-core:2.5.1.1:1", "saml-profiles:4.1.4.2:9"},
 	Wrapping:         {"saml-core:2.3.3:5", "saml-core:2.3.3:6", "saml-core:5.4.2:2", "saml-core:5.4.4:1"},
 	// The SP must keep the used assertion IDs (profiles §4.1.4.5); the replay
-	// without RelayState is unsolicited yet carries InResponseTo (§4.1.4.3).
-	Replay: {"saml-profiles:4.1.4.5:2", "saml-profiles:4.1.4.3:2"},
+	// without RelayState is unsolicited yet carries InResponseTo (§4.1.4.3,
+	// §4.1.5, core §3.2.2).
+	Replay: {"saml-profiles:4.1.4.5:2", "saml-profiles:4.1.4.3:2", "saml-profiles:4.1.5:1", "saml-core:3.2.2:2"},
 }
 
 func init() {
@@ -94,7 +95,7 @@ func init() {
 func Email(caseID string) string { return caseID + "@saml.sello.test" }
 
 // Run empties the auth data, registers the SAML provider and runs the six
-// cases of C10, adding one line each. An error means the flow could not be
+// cases of C10 and the profile cases (profile.go), adding one line each. An error means the flow could not be
 // driven; a FALLA is a line, not an error.
 func Run(ctx context.Context, rec *httprec.Recorder, rep *report.Run) error {
 	if err := setup(ctx, rec); err != nil {
@@ -127,7 +128,7 @@ func Run(ctx context.Context, rec *httprec.Recorder, rep *report.Run) error {
 		}
 		rep.Add(Verdict(id, tokenEmail(resp), users, sessions), id, Clauses[id], detail)
 	}
-	return nil
+	return runProfile(ctx, rec, rep)
 }
 
 // Verdict decides a case from the ACS redirect and Postgres. The valid case
@@ -252,15 +253,17 @@ func control(ctx context.Context, rec *httprec.Recorder, caseID, manipulation, e
 	return nil
 }
 
-// acsForm is the HTTP-POST form the IdP returns: its action and fields.
+// acsForm is the HTTP-POST or HTTP-Artifact form the IdP returns: its action
+// and fields, and the IdP URL with the AuthnRequest that led to it.
 type acsForm struct {
-	action string
-	values url.Values
+	action  string
+	values  url.Values
+	request string
 }
 
 var (
 	formAction = regexp.MustCompile(`action="([^"]*)"`)
-	formField  = regexp.MustCompile(`name="(SAMLResponse|RelayState)" value="([^"]*)"`)
+	formField  = regexp.MustCompile(`name="(SAMLResponse|SAMLart|RelayState)" value="([^"]*)"`)
 )
 
 // login starts the SP-initiated flow (POST /sso by domain, internal/api/sso.go:40-164),
@@ -283,12 +286,12 @@ func login(ctx context.Context, rec *httprec.Recorder, caseID string) (acsForm, 
 	if idp.Status != http.StatusOK || m == nil {
 		return acsForm{}, fmt.Errorf("IdP /sso: status %d without form: %s", idp.Status, idp.Body)
 	}
-	f := acsForm{action: html.UnescapeString(string(m[1])), values: url.Values{}}
+	f := acsForm{action: html.UnescapeString(string(m[1])), values: url.Values{}, request: loc}
 	for _, m := range formField.FindAllSubmatch(idp.Body, -1) {
 		f.values.Set(string(m[1]), html.UnescapeString(string(m[2])))
 	}
-	if f.values.Get("SAMLResponse") == "" {
-		return acsForm{}, fmt.Errorf("IdP /sso: form without SAMLResponse: %s", idp.Body)
+	if f.values.Get("SAMLResponse") == "" && f.values.Get("SAMLart") == "" {
+		return acsForm{}, fmt.Errorf("IdP /sso: form without SAMLResponse or SAMLart: %s", idp.Body)
 	}
 	return f, nil
 }

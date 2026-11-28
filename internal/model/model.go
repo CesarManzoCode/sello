@@ -174,9 +174,30 @@ var Rules = []Rule{
 	{"S9", "sesión-terminada", Documented, sessionsDoc},
 }
 
+// rotation are the RFC 9700 and OAuth 2.1 clauses on refresh token rotation
+// and reuse detection for public clients (RFC 9700 §2.2.2 and §4.14.2, OAuth
+// 2.1 §4.3.1), which S1 to S4 model: rotation on each use, the tolerated
+// reuse, and revoking the family when a reuse is detected.
+var rotation = []string{"rfc9700:2.2.2:1", "rfc9700:4.14.2:3", "oauth21:4.3.1:5"}
+
+// Clauses are the clause ids each rule cites. S5 and S6 have none: their
+// cases are documented by Source (contract §6).
+var Clauses = map[string][]string{
+	"S1": rotation,
+	"S2": rotation,
+	"S3": rotation,
+	"S4": rotation,
+	// S7: a refresh grants nothing beyond what the refreshed grant had.
+	"S7": {"rfc6749:6:2", "rfc6749:6:6", "oauth21:4.3.1:1", "oauth21:4.3.3:1"},
+	"S8": {"rfc6749:4.1.2:3", "rfc6749:10.5:2", "oauth21:4.1.3:2", "oauth21:4.1.3:3", "rfc9700:4.2.4:1"},
+	// S9: once the family is revoked (RFC 9700 §4.14.2) no later refresh of
+	// it succeeds.
+	"S9": {"rfc9700:4.14.2:3", "oauth21:4.3.1:5"},
+}
+
 func init() {
 	for _, r := range Rules {
-		c := trace.Case{ID: "model." + r.ID}
+		c := trace.Case{ID: "model." + r.ID, Clauses: Clauses[r.ID]}
 		if r.ID == "S5" || r.ID == "S6" {
 			c.Source = r.Source
 		}

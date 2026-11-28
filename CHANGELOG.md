@@ -8,6 +8,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 - `norms/sources.json` con los diez textos normativos fijados por sha256, `sello norms fetch` (descarga a `norms/cache/` y comprobación del hash) y `sello norms extract` (oraciones con MUST/MUST NOT de texto de RFC, HTML de OIDC Core y PDF de SAML vía `pdftotext -layout`), que genera `norms/clauses.json` con 1149 cláusulas.
 - `norms/applicability.json` (`sello-applicability/1`) con las reglas `convención` y `sello trace`, que cruza el registro de casos con las cláusulas resueltas.
+- Cobertura de trazabilidad (C3) que tiene el código: 1149 cláusulas en `norms/clauses.json`, 508 aplicables y 641 no aplicables con su motivo; 182 casos registrados, 168 normativos que citan cláusulas aplicables y 14 documentados (correo, reglas S5 y S6 del modelo y casos de redirección). Toda cláusula aplicable tiene al menos un caso que la cita y las reglas S1–S4, S7, S8 y S9 del modelo citan RFC 6749, OAuth 2.1 y RFC 9700. `internal/trace/coverage_test.go` lo comprueba sobre el registro real.
+- Casos nuevos: `authcode.credencial-usuario-protegida`, `authcode.refresco-alcance-reducido`, `jwt.fuera-bmp`, `rp.private-key-jwt`, `rp.userinfo-sin-id-token`, `saml.cifrada`, `saml.cifrada-sin-assertion`, `saml.audiencia-referencia` y `saml.un-solo-uso`. El IdP OIDC de fixtures gana UserInfo y registro de peticiones; el SAML, aserciones cifradas para el SP.
 
 ## [k1] - 2026-11-27
 

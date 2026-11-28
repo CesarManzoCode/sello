@@ -47,32 +47,154 @@ const (
 	InvalidClientID    = "authcode.client-id-invalido"
 	NoChallenge        = "authcode.sin-code-challenge"
 	ChallengeNotLeaked = "authcode.code-challenge-no-expuesto"
+
+	TokenResponse      = "authcode.respuesta-token"
+	NoOpenID           = "authcode.sin-openid"
+	IgnoredParams      = "authcode.parametros-ignorados"
+	NoRepeat           = "authcode.parametros-sin-repetir"
+	PostAuthorize      = "authcode.autorizacion-post"
+	NoCORSAuthorize    = "authcode.sin-cors-autorizacion"
+	CORSToken          = "authcode.cors-token"
+	No307              = "authcode.redireccion-sin-307"
+	ConsentRequired    = "authcode.consentimiento-requerido"
+	Refresh            = "authcode.refresco"
+	RefreshOtherClient = "authcode.refresco-otro-cliente"
+	RefreshScope       = "authcode.refresco-alcance"
+	RefreshTampered    = "authcode.refresco-alterado"
+	RefreshIDToken     = "authcode.refresco-id-token"
+	RefreshLifetime    = "authcode.vida-refresh"
+	TokenInQuery       = "authcode.token-en-query"
+	UserInfo           = "authcode.userinfo"
+	UserInfoPost       = "authcode.userinfo-post"
+	UserInfoNoToken    = "authcode.userinfo-sin-token"
+	Discovery          = "authcode.discovery"
+	DynamicOP          = "authcode.op-dinamico"
+	PromptNone         = "authcode.prompt-none"
+	PromptLogin        = "authcode.prompt-login"
+	MaxAgeZero         = "authcode.max-age-vencido"
+	AuthTime           = "authcode.auth-time"
+	OIDCParams         = "authcode.parametros-oidc"
+	RequestObject      = "authcode.request-no-soportado"
+	OfflineAccess      = "authcode.offline-access"
+	RegisterRedirect   = "authcode.registro-redirect"
+	RedirectQuery      = "authcode.redirect-con-query"
+	Loopback           = "authcode.loopback-puerto"
+	PublicClient       = "authcode.cliente-publico"
+	OnlyClientID       = "authcode.solo-client-id"
+	SecretInURI        = "authcode.secreto-en-uri"
+	SecretInBody       = "authcode.secreto-en-cuerpo"
+	Entropy            = "authcode.entropia"
+	NotExposed         = "authcode.tokens-sin-exponer"
+	LongValue          = "authcode.valor-largo"
+	ScopeOmitted       = "authcode.alcance-omitido"
+	TokenErrorChars    = "authcode.error-token-caracteres"
+	NoPasswordGrant    = "authcode.sin-password-grant"
+	SubStable          = "authcode.sub-estable"
+	IDTokenSignature   = "authcode.id-token-firma"
+	UserCredential     = "authcode.credencial-usuario-protegida"
+	RefreshReduced     = "authcode.refresco-alcance-reducido"
 )
 
 // Order is the order of the cases in the report.
 var Order = []string{ValidExchange, BadGrantType, SingleUse, Expired, RedirectMismatch, RedirectMissing,
 	OtherClient, InvalidCode, BadClientAuth, StateReturned, UnknownRespType, MissingRespType, ErrorChars,
-	UnregisteredRedir, InvalidClientID, NoChallenge, ChallengeNotLeaked}
+	UnregisteredRedir, InvalidClientID, NoChallenge, ChallengeNotLeaked,
+	TokenResponse, NoOpenID, IgnoredParams, NoRepeat, PostAuthorize, NoCORSAuthorize, CORSToken, No307,
+	ConsentRequired, Refresh, RefreshOtherClient, RefreshScope, RefreshTampered, RefreshIDToken, RefreshLifetime,
+	TokenInQuery, UserInfo, UserInfoPost, UserInfoNoToken, Discovery, DynamicOP, PromptNone, PromptLogin, MaxAgeZero,
+	AuthTime, OIDCParams, RequestObject, OfflineAccess, RegisterRedirect, RedirectQuery, Loopback, PublicClient,
+	OnlyClientID, SecretInURI, SecretInBody, Entropy, NotExposed, LongValue, ScopeOmitted, TokenErrorChars,
+	NoPasswordGrant, SubStable, IDTokenSignature, UserCredential, RefreshReduced}
 
 // Clauses are the clause ids each case cites.
 var Clauses = map[string][]string{
-	ValidExchange:      {"oauth21:4.1.1:3", "rfc7636:4.6:1"},
-	BadGrantType:       {"rfc6749:4.1.3:1"},
-	SingleUse:          {"rfc6749:4.1.2:3", "rfc6749:10.5:2", "oauth21:4.1.3:2", "oauth21:4.1.3:3"},
-	Expired:            {"rfc6749:4.1.2:1", "rfc6749:10.5:2", "oauth21:4.1.2:1"},
-	RedirectMismatch:   {"rfc6749:4.1.3:2", "rfc6749:4.1.3:4", "oauth21:10.2:1"},
-	RedirectMissing:    {"rfc6749:4.1.3:2", "rfc6749:4.1.3:4", "oauth21:10.2:1"},
-	OtherClient:        {"rfc6749:4.1.3:4", "rfc6749:10.5:3", "oauth21:4.1.3:4"},
-	InvalidCode:        {"rfc6749:4.1.3:4", "oauth21:4.1.3:4"},
-	BadClientAuth:      {"rfc6749:4.1.3:3", "rfc6749:5.2:1", "oauth21:3.2.4:1"},
-	StateReturned:      {"rfc6749:4.1.2.1:4"},
-	UnknownRespType:    {"rfc6749:4.1.1:1", "oauth21:4.1.1:1"},
-	MissingRespType:    {"oauth21:4.1.1:1"},
-	ErrorChars:         {"rfc6749:4.1.2.1:2", "rfc6749:4.1.2.1:3", "rfc6749:4.1.2.1:4", "oauth21:4.1.2.1:5", "oauth21:4.1.2.1:6", "oauth21:4.1.2.1:7"},
-	UnregisteredRedir:  {"rfc6749:4.1.2.1:1", "oauth21:4.1.1:5", "oauth21:4.1.2.1:1", "oauth21:4.1.2.1:2"},
-	InvalidClientID:    {"rfc6749:4.1.2.1:1", "oauth21:4.1.2.1:1", "oauth21:4.1.2.1:2"},
-	NoChallenge:        {"rfc7636:4.4.1:1", "oauth21:4.1.1:4", "oauth21:4.1.2.1:3"},
+	ValidExchange: {"oauth21:4.1.1:3", "rfc7636:4.6:1", "rfc9700:2.1.1:4", "rfc6749:2.3.1:1", "rfc6749:3.3:2",
+		"oauth21:1.4.1:2", "rfc6749:3.1:5", "oauth21:3.1:4"},
+	BadGrantType: {"rfc6749:4.1.3:1"},
+	SingleUse: {"rfc6749:4.1.2:3", "rfc6749:10.5:2", "oauth21:4.1.3:2", "oauth21:4.1.3:3", "rfc9700:4.2.4:1",
+		"oauth21:3.2.2:2", "oidc-core:3.1.3.2:1"},
+	Expired:          {"rfc6749:4.1.2:1", "rfc6749:10.5:2", "oauth21:4.1.2:1"},
+	RedirectMismatch: {"rfc6749:4.1.3:2", "rfc6749:4.1.3:4", "oauth21:10.2:1", "rfc6749:10.6:1", "oidc-core:3.1.3.2:1"},
+	RedirectMissing:  {"rfc6749:4.1.3:2", "rfc6749:4.1.3:4", "oauth21:10.2:1"},
+	OtherClient:      {"rfc6749:4.1.3:4", "rfc6749:10.5:3", "oauth21:4.1.3:4", "oauth21:3.2.2:2", "oidc-core:3.1.3.2:1"},
+	InvalidCode:      {"rfc6749:4.1.3:4", "oauth21:4.1.3:4", "oidc-core:3.1.3.2:1"},
+	BadClientAuth:    {"rfc6749:4.1.3:3", "rfc6749:5.2:1", "oauth21:3.2.4:1", "rfc6749:10.2:1", "oauth21:3.2.2:2"},
+	StateReturned:    {"rfc6749:4.1.2.1:4", "rfc6749:B:1", "oauth21:B:1"},
+	UnknownRespType: {"rfc6749:4.1.1:1", "oauth21:4.1.1:1", "rfc6749:3.1.1:1", "rfc6749:3.1.1:2",
+		"oidc-core:3.1.2.2:1", "oidc-core:3.1.2.2:2", "oidc-core:3.1.2.2:7"},
+	MissingRespType: {"oauth21:4.1.1:1", "rfc6749:3.1.1:2", "oidc-core:3.1.2.2:3", "oidc-core:3.1.2.2:7"},
+	ErrorChars:      {"rfc6749:4.1.2.1:2", "rfc6749:4.1.2.1:3", "rfc6749:4.1.2.1:4", "oauth21:4.1.2.1:5", "oauth21:4.1.2.1:6", "oauth21:4.1.2.1:7"},
+	UnregisteredRedir: {"rfc6749:4.1.2.1:1", "oauth21:4.1.1:5", "oauth21:4.1.2.1:1", "oauth21:4.1.2.1:2",
+		"rfc6749:3.1.2.3:2", "rfc6749:3.1.2.4:1", "rfc6749:10.6:3", "oauth21:2.3.5:1", "oauth21:7.13.2:1",
+		"oauth21:7.13.2:2", "rfc9700:4.11.2:1", "rfc9700:4.11.2:2", "oidc-core:3.1.2.1:3", "oidc-core:3.1.2.6:1"},
+	InvalidClientID: {"rfc6749:4.1.2.1:1", "oauth21:4.1.2.1:1", "oauth21:4.1.2.1:2", "oidc-core:3.1.2.2:2",
+		"oauth21:7.13.2:1", "oauth21:7.13.2:2", "rfc9700:4.11.2:1", "rfc9700:4.11.2:2"},
+	NoChallenge: {"rfc7636:4.4.1:1", "oauth21:4.1.1:4", "oauth21:4.1.2.1:3", "oauth21:7.5.1.1:1", "rfc9700:2.1.1:6",
+		"rfc9700:4.8.2:1", "rfc9700:4.8.2:3", "oidc-core:3.1.2.2:3"},
 	ChallengeNotLeaked: {"rfc7636:4.4:2", "oauth21:4.1.2:4"},
+
+	TokenResponse: {"rfc6749:5.1:1", "oauth21:3.2.3:3", "oidc-core:3.1.3.3:1", "oidc-core:3.1.3.3:2", "oidc-core:3.1.3.3:3"},
+	NoOpenID:      {"oidc-core:3.1.2.1:2"},
+	IgnoredParams: {"rfc6749:3.1:6", "rfc6749:3.1:7", "rfc6749:3.2:5", "rfc6749:3.2:6", "oauth21:3.1:5", "oauth21:3.1:7",
+		"oauth21:3.2:3", "oauth21:3.2:4"},
+	NoRepeat:        {"rfc6749:3.1:8", "rfc6749:3.2:7", "oauth21:3.1:6", "oauth21:3.2:5"},
+	PostAuthorize:   {"oidc-core:3.1.2.1:1"},
+	NoCORSAuthorize: {"oauth21:3.1:9", "rfc9700:2.6:4"},
+	CORSToken:       {"oauth21:3.2:6", "oauth21:3.2:7", "oauth21:9.3.4:1"},
+	No307:           {"oauth21:7.5.4:1", "oauth21:3.1:8", "rfc9700:4.12:1", "rfc9700:2.1:5", "oidc-core:16.22:1"},
+	ConsentRequired: {"rfc6749:3.1:1", "oauth21:3.1:1", "rfc6749:10.12:3", "oidc-core:3.1.2.4:1", "oauth21:7.13.2:3",
+		"rfc9700:4.11.2:3", "oidc-core:11:2"},
+	Refresh: {"rfc6749:6:1", "rfc6749:6:4"},
+	RefreshOtherClient: {"rfc6749:6:4", "rfc6749:10.4:2", "rfc6749:10.4:4", "oauth21:4.3:2", "oauth21:4.3:3",
+		"oauth21:4.3.1:3", "oidc-core:12.1:2"},
+	RefreshScope: {"rfc6749:6:2", "rfc6749:6:6", "oauth21:4.3.1:1", "oauth21:4.3.3:1", "oauth21:3.2.3:2",
+		"rfc9700:4.14.2:2", "oauth21:7.1.4:2"},
+	RefreshTampered: {"oauth21:4.3.1:6", "rfc9700:4.14.2:4", "rfc6749:10.4:5", "oauth21:4.3:4"},
+	RefreshIDToken: {"oidc-core:12.2:1", "oidc-core:12.2:2", "oidc-core:12.2:3", "oidc-core:12.2:4", "oidc-core:12.2:5",
+		"oidc-core:12.2:6", "oidc-core:12.2:7"},
+	RefreshLifetime: {"oauth21:9.3.2:1", "oauth21:9.3.2:2", "oauth21:2.4:4"},
+	TokenInQuery:    {"oauth21:5.1:2"},
+	UserInfo: {"oidc-core:5.3:3", "oidc-core:5.3.2:1", "oidc-core:5.3.2:2", "oidc-core:5.3.2:4", "oidc-core:5.3.2:5",
+		"oidc-core:5.3.2:6", "oidc-core:15.2:5", "oidc-core:5.6:1", "oidc-core:3.1.2.2:5", "oidc-core:5.1:3",
+		"oauth21:5.1.1:1"},
+	UserInfoPost: {"oidc-core:5.3:2"},
+	UserInfoNoToken: {"oauth21:5.3.1:1", "oauth21:5.3.1:2", "oauth21:5.3.1:3", "oauth21:5.3.1:4", "oauth21:5.3.1:5",
+		"oauth21:5.3.1:6", "oauth21:5.3.1:7", "oauth21:5.3.1:8", "rfc6749:7:1", "oauth21:5:1", "oauth21:5.2:1"},
+	Discovery: {"oauth21:7.10:4", "rfc9700:2.1.1:7", "rfc9700:4.7.1:4", "oidc-core:8:1", "rfc6749:3.1:3", "rfc6749:3.2:2",
+		"oauth21:3.1:2", "oauth21:3.1:3", "oauth21:3.2:1", "oidc-core:15.1:1", "oidc-core:15.1:3", "oidc-core:15.2:3",
+		"oidc-core:15.2:6"},
+	DynamicOP: {"oidc-core:15.2:1", "oidc-core:15.2:2", "oidc-core:15.2:4", "oidc-core:15.2:7"},
+	PromptNone: {"oidc-core:3.1.2.1:5", "oidc-core:3.1.2.1:6", "oidc-core:3.1.2.1:7", "oidc-core:3.1.2.1:8",
+		"oidc-core:3.1.2.3:3", "oidc-core:3.1.2.3:4", "oidc-core:15.1:4"},
+	PromptLogin:   {"oidc-core:3.1.2.3:1", "oidc-core:3.1.2.3:2"},
+	MaxAgeZero:    {"oidc-core:3.1.2.1:9", "oidc-core:15.1:8"},
+	AuthTime:      {"oidc-core:3.1.2.1:10", "oidc-core:15.1:7"},
+	OIDCParams:    {"oidc-core:15.1:5", "oidc-core:15.1:6", "oidc-core:15.1:9"},
+	RequestObject: {"oidc-core:6.1:1", "oidc-core:6.2:1"},
+	OfflineAccess: {"oidc-core:11:3", "oidc-core:11:4", "oidc-core:11:5"},
+	RegisterRedirect: {"rfc6749:3.1.2:1", "rfc6749:3.1.2:3", "rfc6749:3.1.2.2:1", "rfc6749:10.6:2", "rfc6749:10.2:2",
+		"oauth21:2:1", "oauth21:2.3:1", "oauth21:2.3:3", "oauth21:2.3.1:1", "rfc9700:2.6:2", "oauth21:8.1.1:2"},
+	RedirectQuery: {"rfc6749:3.1.2:2", "oauth21:2.3:2", "oidc-core:3.1.2.5:1"},
+	Loopback:      {"oauth21:4.1.1:7", "oauth21:8.4.2:1", "rfc9700:4.1.3:2"},
+	PublicClient: {"rfc6749:10.1:2", "rfc6749:3.2.1:2", "oauth21:8.1:1", "oauth21:8.1:2", "oauth21:9.3.1:1",
+		"oauth21:9.3.1:2"},
+	OnlyClientID: {"rfc6749:2.2:1", "oauth21:2.2:1", "rfc6749:2.3:1", "rfc6749:3.2.1:1", "rfc6749:6:3",
+		"oauth21:3.2.1:1", "oauth21:3.2.2:1", "oauth21:4.3.1:2", "oauth21:2.4:1", "oidc-core:3.1.3.1:1", "oidc-core:12.1:1"},
+	SecretInURI:  {"rfc6749:2.3.1:2", "oauth21:2.4.1:2"},
+	SecretInBody: {"oauth21:2.4.1:1"},
+	Entropy: {"rfc6749:10.10:1", "rfc6749:10.10:2", "oauth21:7.7:1", "oauth21:7.7:2", "oauth21:1.4.2:2",
+		"rfc6749:10.4:5", "oauth21:4.3:4"},
+	NotExposed: {"rfc6749:10.3:1", "rfc6749:10.4:1", "oauth21:1.4:2", "oauth21:4.3:1", "oauth21:7.1.1.2:2",
+		"oauth21:7.1.3.4:1", "oauth21:7.1.3.4:2", "oauth21:7.1.3.7:1", "rfc9700:4.9.3:1", "oidc-core:16.4:1",
+		"rfc7519:12:1"},
+	LongValue:        {"oauth21:1.7.1:1"},
+	ScopeOmitted:     {"rfc6749:3.3:1", "oauth21:1.4.1:1", "oidc-core:14:4"},
+	TokenErrorChars:  {"rfc6749:5.2:2", "rfc6749:5.2:3", "rfc6749:5.2:4", "oauth21:3.2.4:2", "oauth21:3.2.4:3", "oauth21:3.2.4:4"},
+	NoPasswordGrant:  {"rfc9700:2.4:1", "oauth21:9:2"},
+	SubStable:        {"oidc-core:5.7:1", "oidc-core:2:1", "rfc7519:4.1.2:1"},
+	IDTokenSignature: {"oidc-core:2:12", "oidc-core:10.1:1", "oidc-core:10.1:2", "oidc-core:10.1:4", "oidc-core:10.1:5", "oidc-core:10.1:6"},
+	UserCredential:   {"rfc6749:10.10:3", "oauth21:7.7:3"},
+	RefreshReduced:   {"oauth21:4.3.1:4"},
 }
 
 func init() {
@@ -110,6 +232,20 @@ func Run(ctx context.Context, rec *httprec.Recorder, rep *report.Run) error {
 		UnknownRespType: s.unknownRespType, MissingRespType: s.missingRespType, ErrorChars: s.errorChars,
 		UnregisteredRedir: s.unregisteredRedir, InvalidClientID: s.invalidClientID, NoChallenge: s.noChallenge,
 		ChallengeNotLeaked: s.challengeNotLeaked,
+
+		TokenResponse: s.tokenResponse, NoOpenID: s.noOpenID, IgnoredParams: s.ignoredParams, NoRepeat: s.noRepeat,
+		PostAuthorize: s.postAuthorize, NoCORSAuthorize: s.noCORSAuthorize, CORSToken: s.corsToken, No307: s.no307,
+		ConsentRequired: s.consentRequired, Refresh: s.refresh, RefreshOtherClient: s.refreshOtherClient,
+		RefreshScope: s.refreshScope, RefreshTampered: s.refreshTampered, RefreshIDToken: s.refreshIDToken,
+		RefreshLifetime: s.refreshLifetime, TokenInQuery: s.tokenInQuery, UserInfo: s.userInfo, UserInfoPost: s.userInfoPost,
+		UserInfoNoToken: s.userInfoNoToken, Discovery: s.discovery, DynamicOP: s.dynamicOP, PromptNone: s.promptNone,
+		PromptLogin: s.promptLogin, MaxAgeZero: s.maxAgeZero, AuthTime: s.authTime, OIDCParams: s.oidcParams,
+		RequestObject: s.requestObject, OfflineAccess: s.offlineAccess, RegisterRedirect: s.registerRedirect,
+		RedirectQuery: s.redirectQuery, Loopback: s.loopback, PublicClient: s.publicClient, OnlyClientID: s.onlyClientID,
+		SecretInURI: s.secretInURI, SecretInBody: s.secretInBody, Entropy: s.entropy, NotExposed: s.notExposed,
+		LongValue: s.longValue, ScopeOmitted: s.scopeOmitted, TokenErrorChars: s.tokenErrorChars,
+		NoPasswordGrant: s.noPasswordGrant, SubStable: s.subStable, IDTokenSignature: s.idTokenSignature,
+		UserCredential: s.userCredential, RefreshReduced: s.refreshReduced,
 	}
 	for _, id := range Order {
 		if err := run[id](ctx, id); err != nil {
@@ -386,9 +522,13 @@ func (s *suite) challengeNotLeaked(ctx context.Context, id string) error {
 // env creates the user of case id, logs it in and registers a client. Every
 // exchange is recorded with client id.
 func (s *suite) env(ctx context.Context, id string) (env, error) {
-	addr := id + "+" + s.nonce + "@authcode.sello.test"
-	const password = "Authcode-password-1"
-	body, _ := json.Marshal(map[string]any{"email": addr, "password": password, "email_confirm": true})
+	return s.envFor(ctx, id, id)
+}
+
+// envFor is env for the user whose address starts with local.
+func (s *suite) envFor(ctx context.Context, id, local string) (env, error) {
+	addr := s.address(local)
+	body, _ := json.Marshal(map[string]any{"email": addr, "password": userPassword, "email_confirm": true})
 	h := http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + s.admin}}
 	resp, err := s.rec.Do(ctx, id, http.MethodPost, authURL+"/admin/users", h, body)
 	if err != nil {
@@ -397,7 +537,7 @@ func (s *suite) env(ctx context.Context, id string) (env, error) {
 	if resp.Status != http.StatusOK {
 		return env{}, fmt.Errorf("POST /admin/users: status %d: %s", resp.Status, resp.Body)
 	}
-	body, _ = json.Marshal(map[string]string{"email": addr, "password": password})
+	body, _ = json.Marshal(map[string]string{"email": addr, "password": userPassword})
 	resp, err = s.rec.Do(ctx, id, http.MethodPost, authURL+"/token?grant_type=password", http.Header{"Content-Type": {"application/json"}}, body)
 	if err != nil {
 		return env{}, err
@@ -411,6 +551,14 @@ func (s *suite) env(ctx context.Context, id string) (env, error) {
 		return env{}, err
 	}
 	return env{client: c, access: access}, nil
+}
+
+// userPassword is the password of every user the suite creates.
+const userPassword = "Authcode-password-1"
+
+// address is the email of the user whose address starts with local.
+func (s *suite) address(local string) string {
+	return local + "+" + s.nonce + "@authcode.sello.test"
 }
 
 // grant is env plus an approved authorization code.

@@ -52,8 +52,8 @@ var Order = []string{OAuthWrong, OAuthMissing, OAuthOtherCode, OAuthBadMethod, F
 
 // Clauses are the clause ids each case cites.
 var Clauses = map[string][]string{
-	OAuthWrong:     {"rfc7636:4.5:1", "rfc7636:4.6:2", "oauth21:4.1.3:4"},
-	OAuthMissing:   {"rfc7636:4.6:2", "oauth21:4.1.1:4", "oauth21:4.1.3:4"},
+	OAuthWrong:     {"rfc7636:4.5:1", "rfc7636:4.6:2", "oauth21:4.1.3:4", "rfc9700:2.1.1:5", "rfc9700:4.8.2:2"},
+	OAuthMissing:   {"rfc7636:4.6:2", "oauth21:4.1.1:4", "oauth21:4.1.3:4", "rfc9700:2.1.1:5", "rfc9700:4.8.2:2"},
 	OAuthOtherCode: {"rfc7636:4.4:1", "rfc7636:4.6:2", "oauth21:4.1.2:3"},
 	OAuthBadMethod: {"rfc7636:4.4.1:2", "oauth21:4.1.2.1:4"},
 	FlowWrong:      {"rfc7636:4.5:1", "rfc7636:4.6:2"},

@@ -70,7 +70,9 @@ func Variant(base, v string) string {
 // redirect_uri with the registered one by simple string comparison and refuse
 // a mismatch without redirecting to it.
 var exactMatch = []string{"oauth21:2.3.1:2", "oauth21:4.1.1:5", "oauth21:4.1.1:6", "oauth21:4.1.2.1:1",
-	"rfc9700:2.1:1", "rfc9700:4.1.3:1"}
+	"rfc9700:2.1:1", "rfc9700:4.1.3:1", "rfc6749:3.1.2.3:2", "rfc6749:3.1.2.3:3", "rfc6749:3.1.2.4:1",
+	"rfc6749:10.6:3", "rfc6749:10.14:1", "oauth21:2.3.5:1", "oauth21:7.12:1", "oidc-core:3.1.2.1:3",
+	"oidc-core:3.1.2.6:1"}
 
 // openRedirector is RFC 9700 §2.1: no URL may forward the browser to an
 // arbitrary URI taken from a query parameter.

@@ -238,7 +238,7 @@ func TestSAMLWrapping(t *testing.T) {
 // HTTP-Redirect, and reads the HTTP-POST form.
 func TestSAMLSSO(t *testing.T) {
 	key, cert := newSAMLKey(t)
-	srv := httptest.NewServer(SAML("http://idp.sello.test:59001", key, cert))
+	srv := httptest.NewServer(SAML("http://idp.sello.test:59001", key, cert, &key.PublicKey))
 	defer srv.Close()
 	ctl, err := srv.Client().Post(srv.URL+"/control", "application/json", strings.NewReader(`{"manipulation":"","email":"saml.valida@saml.sello.test"}`))
 	if err != nil || ctl.StatusCode != http.StatusOK {
@@ -285,7 +285,7 @@ func TestSAMLSSO(t *testing.T) {
 
 func TestSAMLMetadata(t *testing.T) {
 	key, cert := newSAMLKey(t)
-	srv := httptest.NewServer(SAML("http://idp.sello.test:59001", key, cert))
+	srv := httptest.NewServer(SAML("http://idp.sello.test:59001", key, cert, &key.PublicKey))
 	defer srv.Close()
 	resp, err := srv.Client().Get(srv.URL + "/metadata")
 	if err != nil {

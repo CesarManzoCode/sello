@@ -16,24 +16,34 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
 
-// OIDC serves a minimal OIDC identity provider: discovery, JWKS, authorize and
-// token, plus POST /control that fixes, for the next authorize+token exchange,
-// one manipulation and the subject email the token will carry. The
-// manipulations are the ones the rp-oidc suite drives: state-alterado,
-// nonce-ausente, nonce-distinto, iss-ajeno, aud-ajeno, or "" for none. issuer
-// is the HTTPS base URL the provider is reached at.
+// OIDC serves a minimal OIDC identity provider: discovery, JWKS, authorize,
+// token and UserInfo, plus POST /control that fixes, for the next
+// authorize+token exchange, one manipulation and the subject email the token
+// will carry, and GET /requests with the token and UserInfo requests received
+// since the last /control. The manipulations are the ones the rp-oidc suite
+// drives: state-alterado, nonce-ausente, nonce-distinto, iss-ajeno, aud-ajeno,
+// sub-distinto (another sub for the same email), claim-desconocido (an extra
+// claim), sin-id-token (a token response without id_token), or "" for none.
+// issuer is the HTTPS base URL the provider is reached at.
 func OIDC(issuer string, key *rsa.PrivateKey, kid string) http.Handler {
-	idp := &oidcIDP{issuer: issuer, key: key, kid: kid, flows: map[string]oidcFlow{}}
+	idp := &oidcIDP{issuer: issuer, key: key, kid: kid, flows: map[string]oidcFlow{}, access: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", idp.discovery)
 	mux.HandleFunc("GET /jwks", idp.jwks)
 	mux.HandleFunc("POST /control", idp.control)
 	mux.HandleFunc("GET /authorize", idp.authorize)
 	mux.HandleFunc("POST /token", idp.token)
+	mux.HandleFunc("GET /userinfo", idp.userinfo)
+	mux.HandleFunc("GET /requests", func(w http.ResponseWriter, r *http.Request) {
+		idp.mu.Lock()
+		defer idp.mu.Unlock()
+		writeJSON(w, idp.requests)
+	})
 	return mux
 }
 
@@ -54,9 +64,30 @@ type oidcIDP struct {
 	key    *rsa.PrivateKey
 	kid    string
 
-	mu    sync.Mutex
-	next  oidcControl
-	flows map[string]oidcFlow
+	mu       sync.Mutex
+	next     oidcControl
+	flows    map[string]oidcFlow
+	access   map[string]string // access token -> subject email
+	requests []OIDCRequest
+}
+
+// OIDCRequest is one token or UserInfo request: its path, Authorization
+// header and form fields.
+type OIDCRequest struct {
+	Path          string            `json:"path"`
+	Authorization string            `json:"authorization"`
+	Form          map[string]string `json:"form"`
+}
+
+// record appends r to the requests since the last /control.
+func (s *oidcIDP) record(r *http.Request) {
+	form := map[string]string{}
+	for k := range r.PostForm {
+		form[k] = r.PostForm.Get(k)
+	}
+	s.mu.Lock()
+	s.requests = append(s.requests, OIDCRequest{Path: r.URL.Path, Authorization: r.Header.Get("Authorization"), Form: form})
+	s.mu.Unlock()
 }
 
 func (s *oidcIDP) discovery(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +96,7 @@ func (s *oidcIDP) discovery(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint":                s.issuer + "/authorize",
 		"token_endpoint":                        s.issuer + "/token",
 		"jwks_uri":                              s.issuer + "/jwks",
+		"userinfo_endpoint":                     s.issuer + "/userinfo",
 		"response_types_supported":              []string{"code"},
 		"subject_types_supported":               []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"RS256"},
@@ -89,6 +121,7 @@ func (s *oidcIDP) control(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.next = c
+	s.requests = []OIDCRequest{}
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusOK)
 }
@@ -122,15 +155,21 @@ func (s *oidcIDP) authorize(w http.ResponseWriter, r *http.Request) {
 }
 
 // token returns the ID token of the flow of code, with the manipulation of the
-// authorize request applied to iss, aud and nonce.
+// authorize request applied to iss, aud and nonce, and an access token for
+// UserInfo.
 func (s *oidcIDP) token(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.record(r)
+	access := "sello-rp-access-" + randID()
 	s.mu.Lock()
 	f, ok := s.flows[r.FormValue("code")]
 	delete(s.flows, r.FormValue("code"))
+	if ok {
+		s.access[access] = f.email
+	}
 	s.mu.Unlock()
 	if !ok {
 		http.Error(w, "unknown code", http.StatusBadRequest)
@@ -148,8 +187,14 @@ func (s *oidcIDP) token(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	claims := map[string]any{
 		"iss": iss, "aud": aud, "sub": "sello-rp-" + f.email,
-		"email": f.email, "email_verified": true,
+		"email": f.email, "email_verified": true, "preferred_username": "sello",
 		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+	}
+	switch f.manipulation {
+	case "sub-distinto":
+		claims["sub"] = "sello-rp-otro-" + f.email
+	case "claim-desconocido":
+		claims["sello_desconocido"] = map[string]any{"x": 1}
 	}
 	switch f.manipulation {
 	case "nonce-ausente":
@@ -166,7 +211,27 @@ func (s *oidcIDP) token(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, map[string]any{"access_token": "sello-rp-fixture-access", "token_type": "bearer", "expires_in": 3600, "id_token": idToken})
+	resp := map[string]any{"access_token": access, "token_type": "bearer", "expires_in": 3600, "id_token": idToken}
+	if f.manipulation == "sin-id-token" {
+		delete(resp, "id_token")
+	}
+	writeJSON(w, resp)
+}
+
+// userinfo answers the bearer access token of a token response with the
+// claims of its subject.
+func (s *oidcIDP) userinfo(w http.ResponseWriter, r *http.Request) {
+	s.record(r)
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	s.mu.Lock()
+	email, ok := s.access[token]
+	s.mu.Unlock()
+	if !ok {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, map[string]any{"sub": "sello-rp-" + email, "email": email, "email_verified": true})
 }
 
 // SignRS256 signs claims as a compact JWS with RS256 and the given kid.
