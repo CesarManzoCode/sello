@@ -109,6 +109,7 @@ type bench struct {
 	dir, hash, version string
 	rt                 int
 	log                io.Writer
+	project, file      string // Compose project and file under deploy/
 }
 
 // Up starts the bench with the given supabase/auth tag ("" for the default)
@@ -121,7 +122,7 @@ func Up(ctx context.Context, version string, rt int, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if b.healthy(ctx) && b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version) == nil &&
+	if b.healthy(ctx, healthURL) && b.check(ctx, "auth", "{{.Image}}", "supabase/auth:"+b.version) == nil &&
 		b.check(ctx, "fixtures", "{{.Image}}", "sello/fixtures:"+b.hash) == nil {
 		if b.check(ctx, "auth", rtLabel, fmt.Sprint(b.rt)) == nil {
 			return nil
@@ -161,7 +162,7 @@ func Switch(ctx context.Context, version string, rt int, log io.Writer) error {
 // wait waits for /health 200 and checks the tag and rt of the auth container.
 func (b *bench) wait(ctx context.Context) error {
 	deadline := time.Now().Add(healthTimeout)
-	for !b.healthy(ctx) {
+	for !b.healthy(ctx, healthURL) {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("%s did not answer 200 within %s", healthURL, healthTimeout)
 		}
@@ -200,7 +201,7 @@ func open(version string, rt int, log io.Writer) (*bench, error) {
 	if version == "" {
 		version = DefaultVersion
 	}
-	return &bench{dir: dir, hash: hash, version: version, rt: rt, log: log}, nil
+	return &bench{dir: dir, hash: hash, version: version, rt: rt, log: log, project: project, file: "compose.yaml"}, nil
 }
 
 func checkDocker() error {
@@ -280,7 +281,7 @@ func (b *bench) buildFixtures(ctx context.Context) error {
 }
 
 func (b *bench) compose(ctx context.Context, args ...string) error {
-	full := append([]string{"compose", "-p", project, "-f", filepath.Join(b.dir, "deploy", "compose.yaml")}, args...)
+	full := append([]string{"compose", "-p", b.project, "-f", filepath.Join(b.dir, "deploy", b.file)}, args...)
 	cmd := exec.CommandContext(ctx, "docker", full...)
 	cmd.Env = append(os.Environ(), Env(b.version, b.hash, b.rt)...)
 	cmd.Stdout, cmd.Stderr = b.log, b.log
@@ -290,8 +291,8 @@ func (b *bench) compose(ctx context.Context, args ...string) error {
 	return nil
 }
 
-func (b *bench) healthy(ctx context.Context) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+func (b *bench) healthy(ctx context.Context, url string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return false
 	}
@@ -306,7 +307,7 @@ func (b *bench) healthy(ctx context.Context) bool {
 // check compares a docker ps --format field of the service container.
 func (b *bench) check(ctx context.Context, service, format, want string) error {
 	out, err := exec.CommandContext(ctx, "docker", "ps",
-		"--filter", "label=com.docker.compose.project="+project,
+		"--filter", "label=com.docker.compose.project="+b.project,
 		"--filter", "label=com.docker.compose.service="+service,
 		"--format", format).Output()
 	if err != nil {

@@ -156,7 +156,7 @@ func Run(ctx context.Context, from, to, dir string, stdout, log io.Writer) (int,
 	var lines []string
 	pass := 0
 	for _, s := range []string{"s1", "s2", "s3", "s4"} {
-		r, err := present(ctx, rec, len(recs)+1, s, held[s])
+		r, _, err := present(ctx, rec, authURL, len(recs)+1, s, held[s])
 		if err != nil {
 			return 0, err
 		}
@@ -209,16 +209,17 @@ func save(ctx context.Context, path string) (string, error) {
 	return last, os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
-// present presents token on behalf of session as op and returns its record.
-func present(ctx context.Context, rec *httprec.Recorder, op int, session, token string) (history.Record, error) {
+// present presents token to the auth at url on behalf of session as op and
+// returns its record and the response body.
+func present(ctx context.Context, rec *httprec.Recorder, url string, op int, session, token string) (history.Record, []byte, error) {
 	h := history.Record{Op: op, Client: session, Kind: "refresh", Phase: "despues",
 		Args: map[string]string{"refresh_token": token}, TInvoke: time.Now()}
 	body, _ := json.Marshal(map[string]string{"refresh_token": token})
-	resp, err := rec.Do(ctx, session, http.MethodPost, authURL+"/token?grant_type=refresh_token",
+	resp, err := rec.Do(ctx, session, http.MethodPost, url+"/token?grant_type=refresh_token",
 		http.Header{"Content-Type": {"application/json"}}, body)
 	h.TComplete = time.Now()
 	if err != nil {
-		return h, fmt.Errorf("refresh %s: %w", session, err)
+		return h, nil, fmt.Errorf("refresh %s: %w", session, err)
 	}
 	var out struct {
 		Refresh   string `json:"refresh_token"`
@@ -228,5 +229,5 @@ func present(ctx context.Context, rec *httprec.Recorder, op int, session, token 
 	h.HTTP = []int{resp.ID}
 	h.Result = history.Result{OK: resp.Status >= 200 && resp.Status < 300, Status: resp.Status,
 		ErrorCode: out.ErrorCode, RefreshToken: out.Refresh}
-	return h, nil
+	return h, resp.Body, nil
 }

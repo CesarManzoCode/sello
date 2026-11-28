@@ -1,0 +1,152 @@
+# Bench of "sello migrate --dbs M" (criterion C26). Compose project "sello-dbs";
+# for i = 1..3, Postgres db-<i>.sello.test is published on 127.0.0.1:5432<8+i>
+# and supabase/auth auth-<i>.sello.test listens on and publishes 999<i>. db-1
+# takes the port of the main bench's db, so the two benches do not run
+# together. Each auth is the main bench's (deploy/auth.env plus the optional
+# per-tag override) on its own Postgres; environment wins over env_file.
+services:
+  mail:
+    image: axllent/mailpit:v1.34.0
+    networks:
+      sello-dbs:
+        aliases:
+          - mail.sello.test
+
+  db-1:
+    image: postgres:15.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:54329:5432"
+    networks:
+      sello-dbs:
+        aliases:
+          - db-1.sello.test
+
+  auth-1:
+    image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
+    env_file:
+      - path: auth.env
+      - path: auth-${SELLO_AUTH_TAG:-v2.199.0}.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://supabase_auth_admin:root@db-1.sello.test:5432/postgres
+      PORT: "9991"
+      API_EXTERNAL_URL: http://auth-1.sello.test:9991
+    depends_on:
+      db-1:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: on-failure
+    ports:
+      - "127.0.0.1:9991:9991"
+    networks:
+      sello-dbs:
+        aliases:
+          - auth-1.sello.test
+
+  db-2:
+    image: postgres:15.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:54330:5432"
+    networks:
+      sello-dbs:
+        aliases:
+          - db-2.sello.test
+
+  auth-2:
+    image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
+    env_file:
+      - path: auth.env
+      - path: auth-${SELLO_AUTH_TAG:-v2.199.0}.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://supabase_auth_admin:root@db-2.sello.test:5432/postgres
+      PORT: "9992"
+      API_EXTERNAL_URL: http://auth-2.sello.test:9992
+    depends_on:
+      db-2:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: on-failure
+    ports:
+      - "127.0.0.1:9992:9992"
+    networks:
+      sello-dbs:
+        aliases:
+          - auth-2.sello.test
+
+  db-3:
+    image: postgres:15.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:54331:5432"
+    networks:
+      sello-dbs:
+        aliases:
+          - db-3.sello.test
+
+  auth-3:
+    image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
+    env_file:
+      - path: auth.env
+      - path: auth-${SELLO_AUTH_TAG:-v2.199.0}.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://supabase_auth_admin:root@db-3.sello.test:5432/postgres
+      PORT: "9993"
+      API_EXTERNAL_URL: http://auth-3.sello.test:9993
+    depends_on:
+      db-3:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: on-failure
+    ports:
+      - "127.0.0.1:9993:9993"
+    networks:
+      sello-dbs:
+        aliases:
+          - auth-3.sello.test
+
+networks:
+  sello-dbs:
+    name: sello-dbs

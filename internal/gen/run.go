@@ -211,7 +211,7 @@ func (r *runner) step(ctx context.Context, s Step) error {
 	if r.observe != nil {
 		r.observe(kind, last.Status, last.Body)
 	}
-	h.Result = result(last)
+	h.Result = Result(last)
 	out.refresh, out.session = h.Result.RefreshToken, h.Result.SessionID
 	var body struct {
 		Access string `json:"access_token"`
@@ -270,12 +270,16 @@ func (r *runner) call(ctx context.Context, client, method, path, bearer string, 
 	if bearer != "" {
 		h.Set("Authorization", bearer)
 	}
-	return r.rec.Do(ctx, client, method, authURL+path, h, data)
+	base := authURL
+	if r.p.URL != "" {
+		base = r.p.URL
+	}
+	return r.rec.Do(ctx, client, method, base+path, h, data)
 }
 
-// result reads the observed result from the last response of an op: the
+// Result reads the observed result from the last response of an op: the
 // refresh token from the body and session_id and aal from the access token.
-func result(resp *httprec.Response) history.Result {
+func Result(resp *httprec.Response) history.Result {
 	var body struct {
 		Access    string `json:"access_token"`
 		Refresh   string `json:"refresh_token"`

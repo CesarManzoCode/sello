@@ -49,7 +49,7 @@ const usage = `usage:
   sello trace
   sello conformance [--out DIR]
   sello metrics --seed S --inject R [--out DIR]
-  sello migrate --from vA --to vB [--out DIR]
+  sello migrate --from vA --to vB [--dbs M] [--traffic] [--out DIR]
 `
 
 // Main runs one subcommand and returns its exit code.

@@ -54,6 +54,7 @@ type Program struct {
 	NewPassword string
 	Noisy       []string // noise client names
 	Groups      []Group
+	URL         string // auth base URL; "" is the bench's auth.sello.test:9999
 }
 
 // User is a user created through the admin API before the scenario.
