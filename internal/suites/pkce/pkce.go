@@ -323,15 +323,19 @@ func (s *suite) post(ctx context.Context, id, path string, body map[string]strin
 	return s.rec.Do(ctx, id, http.MethodPost, authURL+path, http.Header{"Content-Type": {"application/json"}}, data)
 }
 
-// Verdict is the decision on one case and its detail.
+// Verdict is the decision on one case and its detail; NotApp marks a
+// NO-APLICA line.
 type Verdict struct {
 	OK     bool
+	NotApp bool
 	Detail string
 }
 
 func (s *suite) add(id string, v Verdict) {
 	verdict := report.Fail
-	if v.OK {
+	if v.NotApp {
+		verdict = report.NotApp
+	} else if v.OK {
 		verdict = report.Pass
 	}
 	s.rep.Add(verdict, id, Clauses[id], v.Detail)
@@ -342,11 +346,14 @@ func (s *suite) add(id string, v Verdict) {
 func TokenError(resp *httprec.Response, want string) Verdict {
 	got := ErrorOf(resp.Body)
 	ok := resp.Status >= 400 && field(resp.Body, "access_token") == "" && slices.Contains(strings.Split(want, "|"), got)
-	return Verdict{ok, fmt.Sprintf("esperado=%s observado=status=%d,error=%s", want, resp.Status, got)}
+	return Verdict{OK: ok, Detail: fmt.Sprintf("esperado=%s observado=status=%d,error=%s", want, resp.Status, got)}
 }
 
-// AuthorizeError: the authorization endpoint returned the authorization
-// error response, a redirect to redirectURI whose error parameter is want.
+// AuthorizeError judges the authorization endpoint. The authorization error
+// response is a 302 to redirectURI with the error parameter (RFC 6749
+// §4.1.2.1), never a raw 4xx with the error in the body, which is what a
+// PASA needs; so that legitimate response is NO-APLICA with the Location as
+// evidence, and anything else is FALLA.
 func AuthorizeError(resp *httprec.Response, redirectURI, want string) Verdict {
 	loc := resp.Header.Get("Location")
 	got := "-"
@@ -356,8 +363,10 @@ func AuthorizeError(resp *httprec.Response, redirectURI, want string) Verdict {
 	if resp.Status < 300 || resp.Status > 399 {
 		got = ErrorOf(resp.Body)
 	}
-	ok := resp.Status == http.StatusFound && strings.HasPrefix(loc, redirectURI+"?") && got == want
-	return Verdict{ok, fmt.Sprintf("esperado=302,error=%s observado=status=%d,error=%s", want, resp.Status, got)}
+	if resp.Status == http.StatusFound && strings.HasPrefix(loc, redirectURI+"?") && got == want {
+		return Verdict{NotApp: true, Detail: fmt.Sprintf("observado=status=302,error=%s,location=%s: error de autorización por redirección (RFC 6749 §4.1.2.1), sin respuesta cruda 4xx", got, loc)}
+	}
+	return Verdict{Detail: fmt.Sprintf("esperado=302,error=%s observado=status=%d,error=%s", want, resp.Status, got)}
 }
 
 // ErrorOf is the error of a JSON error body: the OAuth error parameter, or

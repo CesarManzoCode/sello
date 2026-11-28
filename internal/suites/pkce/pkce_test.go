@@ -40,13 +40,17 @@ func TestVerdicts(t *testing.T) {
 		{"flow-missing-other-error", TokenError(resp(400, `{"code":400,"error_code":"otro_error","msg":"x"}`, ""), Expected[FlowMissing]), false},
 		{"flow-method-500", TokenError(resp(500, `{"code":500,"error_code":"otro_error","msg":"x"}`, ""), Expected[FlowBadMethod]), false},
 		{"flow-method-request", TokenError(resp(400, `{"error":"invalid_request"}`, ""), Expected[FlowBadMethod]), true},
-		{"oauth-method", AuthorizeError(resp(302, "", redirect+"?error=invalid_request&error_description=bad+method"), redirect, Expected[OAuthBadMethod]), true},
+		{"oauth-method", AuthorizeError(resp(302, "", redirect+"?error=invalid_request&error_description=bad+method"), redirect, Expected[OAuthBadMethod]), false},
 		{"oauth-method-consent", AuthorizeError(resp(302, "", "http://consent.sello.test:53000/oauth/consent?authorization_id=x"), redirect, Expected[OAuthBadMethod]), false},
 		{"oauth-method-json", AuthorizeError(resp(400, `{"error":"invalid_request"}`, ""), redirect, Expected[OAuthBadMethod]), false},
 	}
 	for _, c := range cases {
 		if c.v.OK != c.want {
 			t.Errorf("%s: OK=%v, want %v (%s)", c.name, c.v.OK, c.want, c.v.Detail)
+		}
+		// Only the authorization error redirect is NO-APLICA.
+		if c.v.NotApp != (c.name == "oauth-method") {
+			t.Errorf("%s: NotApp=%v (%s)", c.name, c.v.NotApp, c.v.Detail)
 		}
 	}
 }
