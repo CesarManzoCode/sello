@@ -181,15 +181,18 @@ function newClient(s: Schedule, key: string, f: typeof fetch): Client {
 
 // result reads the observed result from the last response of an op: the
 // refresh token from the body and session_id and aal from the access token.
-function result(c: Call): Result {
-  let body: { access_token?: string; refresh_token?: string; error_code?: string } = {};
+// supabase-js sends X-Supabase-Api-Version: 2024-01-01, and auth then answers
+// an error as {"code": <error code>, "message"} instead of {"code": <status>,
+// "error_code", "msg"} (internal/api/errors.go:76-78 and 166-170 of v2.199.0).
+export function result(c: Pick<Call, 'status' | 'body'>): Result {
+  let body: { access_token?: string; refresh_token?: string; error_code?: string; code?: unknown } = {};
   try {
     body = JSON.parse(c.body);
   } catch {
     // not JSON (204 of /logout)
   }
   const r: Result = {
-    ok: c.status >= 200 && c.status < 300, status: c.status, error_code: body.error_code ?? '',
+    ok: c.status >= 200 && c.status < 300, status: c.status, error_code: body.error_code ?? (typeof body.code === 'string' ? body.code : ''),
     refresh_token: body.refresh_token ?? '', session_id: '', aal: '',
   };
   const parts = (body.access_token ?? '').split('.');

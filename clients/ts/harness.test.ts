@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readSchedule, writeHistoryLine } from './harness.ts';
+import { readSchedule, result, writeHistoryLine } from './harness.ts';
 import type { HistoryLine } from './harness.ts';
 
 test('readSchedule reads the program written by sello', (t) => {
@@ -47,4 +47,10 @@ test('writeHistoryLine writes one line with every field of the contract', (t) =>
   assert.deepEqual(Object.keys(got).sort(), ['args', 'client', 'http', 'kind', 'op', 'phase', 'result', 't_complete', 't_invoke']);
   assert.deepEqual(Object.keys(got.result).sort(), ['aal', 'error_code', 'ok', 'refresh_token', 'session_id', 'status']);
   assert.deepEqual(got, line);
+});
+
+test('the error code is read from both error formats of auth', () => {
+  const body = JSON.stringify({ code: 'refresh_token_already_used', message: 'Invalid Refresh Token: Already Used' });
+  assert.equal(result({ status: 400, body }).error_code, 'refresh_token_already_used');
+  assert.equal(result({ status: 400, body: JSON.stringify({ code: 400, error_code: 'session_not_found', msg: 'x' }) }).error_code, 'session_not_found');
 });
