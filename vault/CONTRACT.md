@@ -157,7 +157,7 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
 | K repeticiones (C15, C16, C28) | 5 |
 | Bases Postgres en C26 | 3 |
 | Pico de memoria en C31 | 6 GiB (6442450944 bytes) |
-| Ventana de reúso del banco | 10 s (de fábrica); margen de ambigüedad 1 s |
+| Ventana de reúso del banco | la que fija `GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL` (§7); 0 s si no está definida, como en `deploy/auth.env`; margen de ambigüedad 1 s |
 | Espera «fuera de ventana» | 12 s |
 | Tiempo máximo por escenario | 120 s |
 | Tiempo máximo de `sello all` | 60 min |
