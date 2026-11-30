@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { recordingFetch } from './history.ts';
+import { recordingFetch, result } from './history.ts';
 
 test('the history line of a refresh has every field of the contract', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'sello-nextjs-'));
@@ -40,4 +40,10 @@ test('the history line of a refresh has every field of the contract', async (t) 
   assert.ok(got.t_complete >= got.t_invoke);
   const http = JSON.parse(readFileSync(join(dir, 'http.jsonl'), 'utf8'));
   assert.deepEqual(got.http, [http.id]);
+});
+
+test('the error code is read from both error formats of auth', () => {
+  const body = JSON.stringify({ code: 'refresh_token_already_used', message: 'Invalid Refresh Token: Already Used' });
+  assert.equal(result(400, body).error_code, 'refresh_token_already_used');
+  assert.equal(result(400, JSON.stringify({ code: 400, error_code: 'session_not_found', msg: 'x' })).error_code, 'session_not_found');
 });

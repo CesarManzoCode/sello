@@ -67,15 +67,18 @@ function headerMap(h: Headers): Record<string, string[]> {
   return out;
 }
 
+// supabase-js sends X-Supabase-Api-Version: 2024-01-01, and auth then answers
+// an error as {"code": <error code>, "message"} instead of {"code": <status>,
+// "error_code", "msg"} (internal/api/errors.go:76-78 and 166-170 of v2.199.0).
 export function result(status: number, body: string): Result {
-  let b: { access_token?: string; refresh_token?: string; error_code?: string } = {};
+  let b: { access_token?: string; refresh_token?: string; error_code?: string; code?: unknown } = {};
   try {
     b = JSON.parse(body);
   } catch {
     // not JSON
   }
   const r: Result = {
-    ok: status >= 200 && status < 300, status, error_code: b.error_code ?? '',
+    ok: status >= 200 && status < 300, status, error_code: b.error_code ?? (typeof b.code === 'string' ? b.code : ''),
     refresh_token: b.refresh_token ?? '', session_id: '', aal: '',
   };
   const parts = (b.access_token ?? '').split('.');
