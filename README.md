@@ -13,7 +13,7 @@ Todo corre en una máquina, con herramientas gratuitas y sin servicios externos.
 | K0 | Fundación: contrato, investigación con fuentes fijadas, plan | hecho |
 | K1 | Banco local, modelo de sesiones, concurrencia, reducción y regresiones de advisories | Cerrada |
 | K2 | Normas, trazabilidad y suites OAuth/OIDC/JWT/SAML, Conformance Suite | Cerrada |
-| K3 | Clientes supabase-js, Next.js y Django; migraciones; métricas; Kubernetes; RFC | en curso |
+| K3 | Clientes supabase-js, Next.js y Django; migraciones; métricas; Kubernetes; RFC | Cerrada |
 
 ## Resultados
 
@@ -66,9 +66,32 @@ Lo que cubren los 11 criterios de K2:
 
 Como en K1, los criterios exigen que la salida de sello coincida con su evidencia cruda; el veredicto de supabase/auth v2.199.0 caso por caso no forma parte de esta tabla.
 
-### K3
+### K3 (corrida de aceptación del 2026-11-30)
 
-Todavía no hay corrida de cierre de K3 ni de `sello all` en `runs/`, así que no hay resultados de K3 que citar. El RFC [`rfc/0001-auth-session-invariant-tests.md`](rfc/0001-auth-session-invariant-tests.md), dirigido a supabase/rfcs, propone invariantes de sesión escritos, pruebas concurrentes contra un modelo y un reproductor por advisory publicado; cada propuesta cita los archivos de `runs/check/k1` y `runs/check/k2` de arriba.
+| Medición | Resultado |
+| --- | --- |
+| `make check` (incluye `tsc --noEmit` y `node --test` del arnés TypeScript) | `selftest: passed=134 failed=0`, salida 0, 5,3 s |
+| Criterios de salida de K3 | 11 de 11 pasan, salida 0, 809,3 s |
+| Criterios de K0 tras K3 | 15 de 15 pasan, 11,2 s |
+| Criterios de K1 tras K3 | 12 de 12 pasan, 208,2 s |
+| Criterios de K2 tras K3 | 11 de 11 pasan, 87,5 s |
+| `sello all` | 26 pasos, ninguno con salida 2 ni 77, `PICO 1404153984 UMBRAL 6442450944`, salida 0, 312,9 s (`runs/check/k3/all/report.txt`) |
+| `sello all --offline` | 26 pasos, ninguno con salida 2 ni 77, `PICO 1468296786 UMBRAL 6442450944`, salida 0, 270,1 s (`runs/check/k3/all-offline/report.txt`) |
+
+Lo que cubren los 11 criterios de K3:
+
+- `sello client ts` (semilla 5) con @supabase/supabase-js 2.119.2: en `refresh-race`, `logout-rotation`, `reuse-revoked` y `password-change` el cliente crudo y el arnés TypeScript dieron `MODELO OK` y `DB OK`, y salió 0 (`runs/check/k3/ts/*/raw/verdict.txt`, `runs/check/k3/ts/*/ts/verdict.txt`).
+- `sello client nextjs` (semilla 6) guardó los `Set-Cookie` crudos con la cookie `sb-auth-auth-token` y sus atributos, con 8 refrescos desde `proxy.ts` y 8 desde un componente de servidor; dio `MODELO OK` y `DB OK` y salió 0 (`runs/check/k3/nextjs/`).
+- `sello metrics --seed 8 --inject 5`: `sello_refresh_reuse_detected_total 5`, igual a `injected.txt`; el raspado del servidor es texto Prometheus (`runs/check/k3/metrics/`).
+- `sello migrate --from v2.184.0 --to v2.199.0`: `MIGRACION 20261116120000` y `RESUMEN pasa=4 falla=0`; tres sesiones siguieron vivas y la revocada siguió revocada (`runs/check/k3/migrate/report.txt`).
+- `sello migrate --dbs 3 --traffic`: `RESUMEN bases=3 fallas=0`, 4, 4 y 6 operaciones dentro de la ventana de migración, `no-clasificados=0` y `MODELO OK` en las tres (`runs/check/k3/migrate-traffic/report.txt`).
+- `sello k8s` (semilla 9): `DOCKER MODELO OK; DB OK` y `K8S MODELO OK; DB OK`, salida 0 (`runs/check/k3/k8s/report.txt`).
+- `sello client django` (semilla 10) completó el flujo PKCE: en `pkce`, `logout-rotation`, `reuse-revoked` y `password-change` el cliente crudo y Django dieron `MODELO OK` y `DB OK`, y salió 0 (`runs/check/k3/django/`).
+- `sello all` y `sello all --offline` salieron 0 con el pico bajo 6442450944 bytes. `offline.txt` guarda la tabla `inet sello_offline`, que acepta `lo` y las subredes `172.18.0.0/16` y `192.0.2.0/24` y descarta el resto (`runs/check/k3/all-offline/offline.txt`).
+- [`rfc/0001-auth-session-invariant-tests.md`](rfc/0001-auth-session-invariant-tests.md), dirigido a supabase/rfcs, tiene las nueve secciones de `0000-template.md` y `sello rfc-check` sale 0. Propone invariantes de sesión escritos, pruebas concurrentes contra un modelo y un reproductor por advisory publicado, y cada propuesta cita archivos de `runs/check/k1` y `runs/check/k2`.
+- El repositorio tiene el remoto `origin`.
+
+Como en K1 y K2, los criterios exigen que la salida de sello coincida con su evidencia cruda. Los veredictos de supabase/auth v2.199.0 por paso de `sello all` no forman parte de esta sección.
 
 ## Uso
 

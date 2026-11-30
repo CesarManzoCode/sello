@@ -2,13 +2,39 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar] - k3
+## [k3] - 2026-11-30
 
 ### Añadido
 
+- `sello client ts --seed S`: arnés TypeScript con @supabase/supabase-js 2.119.2 (Node 26.13.0, pnpm 11.25.0, versiones exactas con lockfile). Ejecuta el mismo programa sembrado que el cliente crudo en `refresh-race`, `logout-rotation`, `reuse-revoked` y `password-change`, juzga ambos historiales con el mismo comprobador e imprime `<escenario> CRUDO <veredicto> TS <veredicto>`; sale 0 solo si todos coinciden.
+- `sello client nextjs --seed S`: app Next.js 16.4.6 con @supabase/ssr 0.12.7 que refresca la sesión desde `proxy.ts` y desde un componente de servidor. Manda peticiones concurrentes con la misma cookie, guarda cada `Set-Cookie` crudo en `cookies.txt` y juzga el historial.
+- `sello client django --seed S`: cliente Django 6.1.3 que corre el flujo PKCE contra el servidor OAuth de supabase/auth (canje con `client_secret_basic`) y los escenarios `logout-rotation`, `reuse-revoked` y `password-change`, con veredictos `CRUDO`/`DJANGO` por escenario.
+- `sello metrics --seed S --inject N`: contador Prometheus `sello_refresh_reuse_detected_total` con reúsos inyectados, raspado crudo de sello y del servidor e `injected.txt`.
+- `sello migrate --from vA --to vB`: migra supabase/auth con sesiones vivas y compara el estado de cada sesión antes y después, más la última migración en Postgres. Con `--dbs N --traffic`, migra varias bases bajo tráfico y clasifica cada respuesta como `exito`, `esperado`, `transitorio` o `no-clasificado`.
+- `sello k8s --seed S`: corre `refresh-race` en un clúster kind con los manifiestos de `deploy/k8s/` y en el banco Docker, y sale 0 si los veredictos `DOCKER` y `K8S` son iguales.
+- `sello all [--mem-limit B] [--offline]`: corre el banco, las nueve suites, los seis escenarios, las cuatro regresiones, la conformance, los tres clientes, las métricas y la migración. Escribe `report.txt` con una línea por paso y el pico de memoria de `memory.tsv` (`docker stats` y `VmRSS`, una muestra por segundo). `--offline` instala la tabla nftables `inet sello_offline` mientras corre y la guarda en `offline.txt`.
 - `rfc/0001-auth-session-invariant-tests.md`, RFC en el formato de `0000-template.md` de supabase/rfcs (commit `326f528`), en inglés: invariantes de sesión y refresh token escritos, pruebas concurrentes de caja negra contra un modelo y un reproductor por advisory publicado. Cada propuesta cita archivos de `runs/check/k1` y `runs/check/k2` y los advisories públicos; no incluye ningún hallazgo pendiente de reporte.
-- `sello metrics`, `sello migrate` (con `--dbs` y `--traffic`), `sello client ts|nextjs|django`, `sello k8s` y `sello all` (con `--mem-limit` y `--offline`), de los mini sprints k3-01 a k3-08. No hay corrida de cierre de K3 en `runs/`, así que esta entrada no trae resultados medidos.
 - `sello rfc-check <archivo>`: imprime `SECCION <nombre> PRESENTE|FALTA` por cada sección de la plantilla (encabezado de nivel 1 exacto) y sale 0 si están todas.
+- `make check` incluye `tsc --noEmit` y `node --test` del arnés TypeScript.
+
+### Medido
+
+- `make check`: `selftest: passed=134 failed=0`. Los 11 criterios de salida de K3 pasan, y siguen pasando los 15 de K0, los 12 de K1 y los 11 de K2 (detalle en el README).
+- `sello all`: 26 pasos sin salida 2 ni 77, pico de 1404153984 bytes con umbral de 6442450944, 312,9 s. `sello all --offline`: pico de 1468296786 bytes, 270,1 s.
+- `sello client ts`, `sello client nextjs`, `sello client django` y `sello k8s`: `MODELO OK` y `DB OK` en todos sus veredictos.
+- `sello migrate` de v2.184.0 a v2.199.0: `RESUMEN pasa=4 falla=0` con la migración `20261116120000`; con 3 bases y tráfico, `RESUMEN bases=3 fallas=0` y ninguna respuesta sin clasificar.
+
+### Corregido
+
+- `sello conformance` instalaba httpx y pyparsing con `pip` en cada corrida y no podía correr sin red. El runner ahora es la imagen `sello/conformance-runner:httpx-0.29.0-pyparsing-3.3.3`, que se construye una vez y se reutiliza.
+- El banco no se levantaba si un puerto publicado seguía en TIME-WAIT por un paso anterior: `docker compose up` ahora reintenta durante 90 s mientras Docker responda `address already in use`.
+- Los contenedores detenidos de la Conformance Suite guardaban el id de una red `sello` ya recreada y no arrancaban; la suite se levanta con `--force-recreate`.
+- `sello client nextjs` y `sello client ts` registraban vacío el `error_code` de los refrescos rechazados: supabase-js manda `X-Supabase-Api-Version: 2024-01-01` y auth responde `{"code","message"}`. Ahora leen `code` cuando es una cadena.
+- El modelo juzgaba el reúso de refresh tokens con una ventana fija de 10 s, mientras el banco corre con la de `GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL`, que no está definida y vale 0 s. S2 y S4 toman ahora la ventana del banco en `sello run`, `sello client` y `sello migrate`. Con la ventana fija, `sello client nextjs` daba `MODELO VIOLACION regla=S2`.
+
+### Decisiones
+
+- La salida 1 de un paso de `sello all` queda en su línea de `report.txt` y no hace salir 1 a `sello all`, que sale 1 solo si el pico de memoria pasa el umbral (ADR 0013).
 
 ## [k2] - 2026-11-28
 
