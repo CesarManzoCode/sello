@@ -102,8 +102,10 @@ func Run(ctx context.Context, rec *httprec.Recorder, out string, log io.Writer) 
 	if err != nil {
 		return err
 	}
+	// --force-recreate: a stopped container keeps the id of the sello network it
+	// joined, and fails to start once sello down has recreated that network.
 	if err := docker(ctx, log, []string{"IMAGE_TAG=" + imageTag}, "compose", "-p", project,
-		"-f", filepath.Join(dir, "deploy", "conformance", "docker-compose-prebuilt.yml"), "up", "-d"); err != nil {
+		"-f", filepath.Join(dir, "deploy", "conformance", "docker-compose-prebuilt.yml"), "up", "-d", "--force-recreate"); err != nil {
 		return err
 	}
 	if err := stack.Reset(ctx); err != nil {

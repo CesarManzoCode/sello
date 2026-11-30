@@ -290,15 +290,34 @@ func (b *bench) buildFixtures(ctx context.Context) error {
 	return nil
 }
 
+// portBusy is how long "docker compose up" is retried while Docker cannot bind
+// a published port. The host ports 53000, 54329..54331, 58025, 59000 and 59001
+// lie in the Linux ephemeral range, so a loopback connection of an earlier
+// step left in TIME-WAIT on one of them (63 s measured) blocks the bind
+// (vault/RESEARCH.md §28).
+const portBusy = 90 * time.Second
+
 func (b *bench) compose(ctx context.Context, args ...string) error {
 	full := append([]string{"compose", "-p", b.project, "-f", filepath.Join(b.dir, "deploy", b.file)}, args...)
-	cmd := exec.CommandContext(ctx, "docker", full...)
-	cmd.Env = append(os.Environ(), Env(b.version, b.hash, b.rt)...)
-	cmd.Stdout, cmd.Stderr = b.log, b.log
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
+	deadline := time.Now().Add(portBusy)
+	for {
+		var out strings.Builder
+		cmd := exec.CommandContext(ctx, "docker", full...)
+		cmd.Env = append(os.Environ(), Env(b.version, b.hash, b.rt)...)
+		cmd.Stdout, cmd.Stderr = b.log, io.MultiWriter(b.log, &out)
+		err := cmd.Run()
+		if err == nil {
+			return nil
+		}
+		if args[0] != "up" || !strings.Contains(out.String(), "address already in use") || time.Now().After(deadline) {
+			return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
-	return nil
 }
 
 func (b *bench) healthy(ctx context.Context, url string) bool {

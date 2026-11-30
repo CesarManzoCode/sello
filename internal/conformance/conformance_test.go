@@ -1,10 +1,13 @@
 package conformance
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -72,5 +75,23 @@ func TestConfigBrowser(t *testing.T) {
 	want := [][]any{{"text", "name", "email", Email}, {"text", "name", "password", Password}, {"click", "class", "submit"}}
 	if got := cfg.Browser[0].Tasks[0].Commands; !reflect.DeepEqual(got, want) {
 		t.Fatalf("browser commands %v, want %v", got, want)
+	}
+}
+
+func TestRunRecreatesSuite(t *testing.T) {
+	dir := t.TempDir()
+	// The fake docker records its arguments and fails, which ends Run.
+	script := "#!/bin/sh\necho \"$@\" > " + dir + "/args\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CACHE_HOME", dir)
+	if err := Run(context.Background(), nil, dir, io.Discard); err == nil {
+		t.Fatal("Run did not fail with docker failing")
+	}
+	args, err := os.ReadFile(filepath.Join(dir, "args"))
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(args)), "up -d --force-recreate") {
+		t.Fatalf("docker args %q, %v", args, err)
 	}
 }

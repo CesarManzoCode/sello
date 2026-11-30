@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -42,5 +44,22 @@ func TestClientResolvesSelloTest(t *testing.T) {
 	resp.Body.Close()
 	if got := dialAddr("example.com:80"); got != "example.com:80" {
 		t.Fatalf("other host rewritten to %s", got)
+	}
+}
+
+func TestComposeRetriesBusyPort(t *testing.T) {
+	dir := t.TempDir()
+	// The fake docker fails the first call of each command with Docker's bind error.
+	script := "#!/bin/sh\nf=" + dir + "/$6\nif [ ! -e \"$f\" ]; then : > \"$f\"; echo 'failed to bind host port 127.0.0.1:53000/tcp: address already in use' >&2; exit 1; fi\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	b := &bench{dir: dir, project: "p", file: "compose.yaml", log: io.Discard}
+	if err := b.compose(context.Background(), "up", "-d"); err != nil {
+		t.Fatalf("up not retried: %v", err)
+	}
+	if err := b.compose(context.Background(), "down"); err == nil {
+		t.Fatal("down retried")
 	}
 }
