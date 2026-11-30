@@ -48,7 +48,7 @@ var before = []history.Record{
 }
 
 func TestExpectLiveRotatedRevoked(t *testing.T) {
-	got, err := Expect(before)
+	got, err := Expect(before, "v2.184.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestHeldIsLastIssuedToken(t *testing.T) {
 
 func TestExpectRejectsHistoryTheModelRejects(t *testing.T) {
 	accepted := append(before[:9:9], refresh(10, "s4", 12.6, "d0", ok("d3", "id4")))
-	if _, err := Expect(accepted); err == nil {
+	if _, err := Expect(accepted, "v2.184.0"); err == nil {
 		t.Fatal("a reuse outside the window accepted on A gave no error")
 	}
 }

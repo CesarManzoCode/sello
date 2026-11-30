@@ -77,9 +77,11 @@ type Params struct {
 	Window, Margin time.Duration
 }
 
-// DefaultParams are the bench values of the contract (§12).
-func DefaultParams() Params {
-	return Params{Window: 10 * time.Second, Margin: time.Second}
+// BenchParams are the model values for a bench whose reuse window is w
+// (contract §7): S2 and S4 both classify a reuse against w, with a 1 s
+// ambiguity margin.
+func BenchParams(w time.Duration) Params {
+	return Params{Window: w, Margin: time.Second}
 }
 
 // Session is a session of a user. EndedBy is the rule (or, for mfa_verify,
@@ -145,8 +147,9 @@ var Rules = []Rule{
 	// from the session's last refresh (service.go:523, sessions.go:156,
 	// refreshed_at set on every success at service.go:612-629) and returns the
 	// current token (service.go:556-560). The model requires success only
-	// inside the documented window and accepts both results while either
-	// implementation reference is not outside.
+	// inside the bench window and accepts both results while either
+	// implementation reference is not outside. The window is the bench's
+	// (stack.ReuseWindow), 0 s when the bench does not set it.
 	{"S2", "ventana", Documented, sessionsDoc},
 	// S3: v1 returns the active token when the parent is presented
 	// (service.go:375-391, active = newest non-revoked, sessions.go:434-437);

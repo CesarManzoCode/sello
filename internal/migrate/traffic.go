@@ -259,7 +259,7 @@ func RunDBs(ctx context.Context, from, to string, dbs int, traffic bool, dir str
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			bases[i], errs[i] = runA(ctx, i+1, dir)
+			bases[i], errs[i] = runA(ctx, i+1, from, dir)
 		}()
 	}
 	wg.Wait()
@@ -310,7 +310,7 @@ func RunDBs(ctx context.Context, from, to string, dbs int, traffic bool, dir str
 }
 
 // runA runs Program on base n and deduces what each session must do on B.
-func runA(ctx context.Context, n int, dir string) (*base, error) {
+func runA(ctx context.Context, n int, from, dir string) (*base, error) {
 	b := &base{n: n, dir: filepath.Join(dir, fmt.Sprintf("db-%d", n))}
 	if err := os.MkdirAll(b.dir, 0o755); err != nil {
 		return nil, err
@@ -326,7 +326,7 @@ func runA(ctx context.Context, n int, dir string) (*base, error) {
 	if b.program, err = gen.Run(ctx, p, rec); err != nil {
 		return b, fmt.Errorf("db-%d: %w", n, err)
 	}
-	if b.want, err = Expect(b.program); err != nil {
+	if b.want, err = Expect(b.program, from); err != nil {
 		return b, fmt.Errorf("db-%d: %w", n, err)
 	}
 	b.traffic = &traffic{url: url, rec: rec, last: len(b.program)}
@@ -401,7 +401,11 @@ func (b *base) after(ctx context.Context, from, to string, start, end time.Time,
 	if err := history.Write(filepath.Join(b.dir, "history.jsonl"), recs); err != nil {
 		return nil, 0, err
 	}
-	v, err := history.Check(recs, model.DefaultParams())
+	reuse, err := stack.ReuseWindow(to)
+	if err != nil {
+		return nil, 0, err
+	}
+	v, err := history.Check(recs, model.BenchParams(reuse))
 	if err != nil {
 		return nil, 0, fmt.Errorf("%s: %w", label, err)
 	}

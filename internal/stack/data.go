@@ -12,6 +12,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
+	"strconv"
 	"strings"
 	"time"
 
@@ -107,4 +109,38 @@ func rsaKey(path string) (*rsa.PrivateKey, error) {
 		return nil, errors.New(path + ": not an RSA key")
 	}
 	return key, nil
+}
+
+// reuseVar is SecurityConfiguration.RefreshTokenReuseInterval, an int in
+// seconds with no default tag (internal/conf/configuration.go:935 of v2.199.0),
+// so the server runs with 0 when it is unset.
+const reuseVar = "GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL"
+
+// ReuseWindow is the refresh token reuse window the bench runs version with:
+// reuseVar from deploy/auth.env, overridden by deploy/auth-<version>.env as
+// in deploy/compose.yaml, and 0 when neither sets it.
+func ReuseWindow(version string) (time.Duration, error) {
+	if version == "" {
+		version = DefaultVersion
+	}
+	secs := 0
+	for _, name := range []string{"deploy/auth.env", "deploy/auth-" + version + ".env"} {
+		data, err := sello.Files.ReadFile(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			v, ok := strings.CutPrefix(strings.TrimSpace(line), reuseVar+"=")
+			if !ok {
+				continue
+			}
+			if secs, err = strconv.Atoi(v); err != nil {
+				return 0, fmt.Errorf("%s: %s: %w", name, reuseVar, err)
+			}
+		}
+	}
+	return time.Duration(secs) * time.Second, nil
 }

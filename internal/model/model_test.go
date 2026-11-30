@@ -29,14 +29,15 @@ func exchange(sec float64, code string, ok bool, session, token string) Op {
 	return Op{Kind: CodeExchange, User: "u", Code: code, Time: at(sec), Result: Result{OK: ok, SessionID: session, RefreshToken: token}}
 }
 
-// run applies ops in order and returns the rule of the first violation, or "".
-func run(ops []Op) string {
+// run applies ops in order with reuse window w and returns the rule of the
+// first violation, or "".
+func run(ops []Op, w time.Duration) string {
 	states := []State{New()}
 	for _, op := range ops {
 		var next []State
 		var v *Violation
 		for _, s := range states {
-			ns, sv := Step(s, op, DefaultParams())
+			ns, sv := Step(s, op, BenchParams(w))
 			next = append(next, ns...)
 			if sv != nil {
 				v = sv
@@ -50,6 +51,7 @@ func run(ops []Op) string {
 	return ""
 }
 
+// TestRules runs with a 10 s window.
 func TestRules(t *testing.T) {
 	a := login(0, "u", "s1", "a")
 	// a -> b at 1 s, b -> c at 2 s: a is revoked and not the parent of c.
@@ -95,9 +97,55 @@ func TestRules(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := run(c.ops); got != c.rule {
+			if got := run(c.ops, 10*time.Second); got != c.rule {
 				t.Fatalf("rule %q, want %q", got, c.rule)
 			}
 		})
+	}
+}
+
+// TestWindow runs the same reuses of a revoked token that is not the parent of
+// the active one with a 0 s and a 10 s window: S2 and S4 both follow it.
+func TestWindow(t *testing.T) {
+	// a -> b at 1 s, b -> c at 2 s: a is revoked at 1 s and the session last
+	// refreshed at 2 s, so from 3.1 s on a reuse is outside a 0 s window.
+	rotated := []Op{login(0, "u", "s1", "a"), refresh(1, "a", true, "b", AAL1), refresh(2, "b", true, "c", AAL1)}
+	cases := []struct {
+		name      string
+		reuse     Op
+		zero, ten string
+	}{
+		{"reuse in the margin accepted", refresh(1.5, "a", true, "c", AAL1), "", ""},
+		{"reuse in the margin rejected", refresh(1.5, "a", false, "", 0), "", "S2"},
+		{"reuse at 3.5 s accepted", refresh(3.5, "a", true, "c", AAL1), "S4", ""},
+		{"reuse at 3.5 s rejected", refresh(3.5, "a", false, "", 0), "", "S2"},
+		{"reuse at 10.5 s accepted", refresh(10.5, "a", true, "c", AAL1), "S4", ""},
+		{"reuse at 10.5 s rejected", refresh(10.5, "a", false, "", 0), "", ""},
+		{"reuse at 20 s accepted", refresh(20, "a", true, "c", AAL1), "S4", "S4"},
+		{"reuse at 20 s rejected", refresh(20, "a", false, "", 0), "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ops := append(rotated[:3:3], c.reuse)
+			if got := run(ops, 0); got != c.zero {
+				t.Errorf("window 0 s: rule %q, want %q", got, c.zero)
+			}
+			if got := run(ops, 10*time.Second); got != c.ten {
+				t.Errorf("window 10 s: rule %q, want %q", got, c.ten)
+			}
+		})
+	}
+	// With a 0 s window a rejected reuse ends the session (S4), so a later
+	// refresh of the active token must be rejected too.
+	ended := append(rotated[:3:3], refresh(3.5, "a", false, "", 0), refresh(4, "c", true, "d", AAL1))
+	if got := run(ended, 0); got != "S4" {
+		t.Errorf("window 0 s: refresh after S4 gave rule %q, want S4", got)
+	}
+	// The parent of the active token is S3, not a reuse, under both windows.
+	parent := []Op{login(0, "u", "s1", "a"), refresh(1, "a", true, "b", AAL1), refresh(3, "a", true, "b", AAL1)}
+	for _, w := range []time.Duration{0, 10 * time.Second} {
+		if got := run(parent, w); got != "" {
+			t.Errorf("window %s: parent gave rule %q, want none", w, got)
+		}
 	}
 }

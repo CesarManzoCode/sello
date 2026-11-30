@@ -64,11 +64,16 @@ func Program() *gen.Program {
 	}
 }
 
-// Expect replays recs through the model and returns, per session label
-// (the client of its login), Alive if the model keeps the session alive and
-// Revoked if it ended it. It fails if the model rejects recs.
-func Expect(recs []history.Record) (map[string]string, error) {
-	v, err := history.Check(recs, model.DefaultParams())
+// Expect replays recs through the model with the reuse window of the bench at
+// version and returns, per session label (the client of its login), Alive if
+// the model keeps the session alive and Revoked if it ended it. It fails if
+// the model rejects recs.
+func Expect(recs []history.Record, version string) (map[string]string, error) {
+	window, err := stack.ReuseWindow(version)
+	if err != nil {
+		return nil, err
+	}
+	v, err := history.Check(recs, model.BenchParams(window))
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +143,7 @@ func Run(ctx context.Context, from, to, dir string, stdout, log io.Writer) (int,
 	if err != nil {
 		return 0, err
 	}
-	want, err := Expect(recs)
+	want, err := Expect(recs, from)
 	if err != nil {
 		return 0, err
 	}

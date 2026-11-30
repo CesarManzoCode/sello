@@ -34,7 +34,6 @@ Fuente única de lo que sello no demuestra. Ningún otro archivo repite estos l�
 - La suite `redirect` prueba la lista permitida con una sola entrada exacta, sin comodines (`GOTRUE_URI_ALLOW_LIST=http://app.sello.test:53001/callback`). No dice nada de las entradas con comodines (ADR 0008).
 - Para que el alta de proveedores OIDC personalizados acepte el IdP de fixtures, el banco usa la subred `192.0.2.0/24` (TEST-NET-1), sirve el IdP por HTTPS con un certificado propio y hace que auth confíe en él con `SSL_CERT_FILE`, que deja esa raíz como la única confiable para la salida TLS de auth (ADR 0010). Con eso el banco cumple a propósito la protección de `/admin/custom-providers` contra direcciones privadas y emisores no HTTPS, y sello no prueba esa protección.
 - El banco fija `GOTRUE_JWT_ISSUER=http://auth.sello.test:9999` (ADR 0009). Los resultados de `jwt` e `idtoken` son con ese emisor configurado.
-- El banco fija `GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL=10` en `deploy/auth.env`, la ventana de 10 s que documenta Supabase y que supone el modelo (CONTRACT §7 y §12). En v2.184.0 y v2.199.0 ese campo no tiene valor por defecto, y sin fijarlo el servidor corre con ventana 0. Hasta el commit que la fija, todos los resultados de `runs/` se midieron con ventana 0, incluidos los cierres de k1 y k2.
 - `sello regress ghsa-v36f` usa como emisor del atacante el IdP OIDC de fixtures y el client id de Apple `sello.apple.client` configurado en el banco. Solo prueba el grant `id_token` del proveedor Apple en v2.184.0 y v2.185.0.
 
 ## Resultados negativos

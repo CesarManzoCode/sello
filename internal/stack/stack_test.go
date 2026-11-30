@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEnv(t *testing.T) {
@@ -61,5 +62,15 @@ func TestComposeRetriesBusyPort(t *testing.T) {
 	}
 	if err := b.compose(context.Background(), "down"); err == nil {
 		t.Fatal("down retried")
+	}
+}
+
+// deploy/auth.env does not set the reuse interval, so the bench runs with the
+// server's 0 s.
+func TestReuseWindowUnset(t *testing.T) {
+	for _, v := range []string{"", "v2.184.0", "v2.193.0"} {
+		if got, err := ReuseWindow(v); err != nil || got != 0*time.Second {
+			t.Fatalf("ReuseWindow(%q) = %s, %v; want 0s", v, got, err)
+		}
 	}
 }

@@ -83,7 +83,7 @@ func TestCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			v, err := Check(recs, model.DefaultParams())
+			v, err := Check(recs, model.BenchParams(10*time.Second))
 			if err != nil {
 				t.Fatal(err)
 			}

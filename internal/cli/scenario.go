@@ -139,7 +139,11 @@ func runWith(ctx context.Context, command string, prog *gen.Program, exec execFu
 		if err := dbobs.Write(filepath.Join(rep.Dir, "db.json"), db); err != nil {
 			return err
 		}
-		v, err := history.Check(recs, model.DefaultParams())
+		window, err := stack.ReuseWindow(version)
+		if err != nil {
+			return err
+		}
+		v, err := history.Check(recs, model.BenchParams(window))
 		if err != nil {
 			return err
 		}
