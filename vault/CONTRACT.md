@@ -91,7 +91,7 @@ El modelo (`internal/model`) es puro: recibe operaciones con su resultado observ
 | Regla | Contenido | Fuente |
 | --- | --- | --- |
 | S1 un-solo-uso | un refresh token activo se canjea una vez; el canje lo revoca y emite su hijo | documentado (sessions) |
-| S2 ventana | un token revocado puede volver a canjearse dentro de la ventana de reúso contada desde su revocación | documentado (sessions; 10 s) |
+| S2 ventana | un token revocado puede volver a canjearse dentro de la ventana de reúso del banco contada desde su revocación | documentado (sessions); ventana del banco: 0 s |
 | S3 padre | presentar el padre revocado del token activo devuelve el token activo | documentado (sessions) |
 | S4 familia | un reúso fuera de S2 y S3 termina la sesión y revoca todos sus tokens; todo refresco posterior de esa sesión se rechaza | documentado (sessions), RFC 9700 §2.2.2 |
 | S5 logout | `global` borra todas las sesiones del usuario, `local` la actual, `others` todas menos la actual | implementación (`internal/api/logout.go`) |
@@ -101,7 +101,7 @@ El modelo (`internal/model`) es puro: recibe operaciones con su resultado observ
 | S9 sesión-terminada | ninguna operación tiene éxito con una sesión borrada o revocada | documentado (sessions) |
 
 - **v1 y v2.** El modelo es el mismo para ambos algoritmos de refresh token; cambia la observación en Postgres (filas de `auth.refresh_tokens` en v1; `refresh_token_counter` de `auth.sessions` en v2). `--rt-version` fija `RefreshTokenAlgorithmVersion` del banco.
-- **Tiempo.** No se controla el reloj del servidor. Cada operación ocurre en algún instante de su intervalo `[t_invoke, t_complete]` (mismo reloj del host). Una reutilización está dentro de la ventana si `t_complete(reúso) − t_invoke(revocación) < ventana − 1 s`, fuera si `t_invoke(reúso) − t_complete(revocación) > ventana + 1 s`; entre ambos es ambigua y se aceptan los dos resultados. Los escenarios evitan la franja ambigua: lo «dentro» ocurre en menos de 2 s y lo «fuera» espera 12 s. La ventana del banco es la de fábrica, 10 s.
+- **Tiempo.** No se controla el reloj del servidor. Cada operación ocurre en algún instante de su intervalo `[t_invoke, t_complete]` (mismo reloj del host). Una reutilización está dentro de la ventana si `t_complete(reúso) − t_invoke(revocación) < ventana − 1 s`, fuera si `t_invoke(reúso) − t_complete(revocación) > ventana + 1 s`; entre ambos es ambigua y se aceptan los dos resultados. Los escenarios evitan la franja ambigua: lo «dentro» ocurre en menos de 2 s y lo «fuera» espera 12 s. La ventana del banco es la que fija `GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL` en `deploy/auth.env` o en `deploy/auth-<versión>.env`; `deploy/auth.env` no la fija y `RefreshTokenReuseInterval` no tiene valor por defecto en supabase/auth (v2.184.0 y v2.199.0), así que el banco corre con ventana 0 s. El modelo toma esa ventana (`stack.ReuseWindow`) y S2 y S4 clasifican cada reúso contra ella: con 0 s ningún reúso está «dentro», un reúso a menos de 1 s es ambiguo y uno posterior que no sea el padre del token activo termina la sesión (S4). La documentación de Supabase dice 10 s por defecto; el banco no usa ese valor.
 
 ## 8. Generador, comprobador y reducción
 
@@ -157,7 +157,7 @@ Regresiones: en `ghsa-3529` la petición lleva `X-Forwarded-Host: attacker.sello
 | K repeticiones (C15, C16, C28) | 5 |
 | Bases Postgres en C26 | 3 |
 | Pico de memoria en C31 | 6 GiB (6442450944 bytes) |
-| Ventana de reúso del banco | 10 s (de fábrica); margen de ambigüedad 1 s |
+| Ventana de reúso del banco | la que fija `GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL` (§7); 0 s si no está definida, como en `deploy/auth.env`; margen de ambigüedad 1 s |
 | Espera «fuera de ventana» | 12 s |
 | Tiempo máximo por escenario | 120 s |
 | Tiempo máximo de `sello all` | 60 min |

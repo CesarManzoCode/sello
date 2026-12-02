@@ -1,0 +1,12 @@
+[
+  {"id": "rfc6749", "url": "https://www.rfc-editor.org/rfc/rfc6749.txt", "sha256": "f204fc8661d6c92d2ec6e0b54808f961a9ad26e792f57f312d9528335519bd71", "file": "rfc6749.txt"},
+  {"id": "rfc7636", "url": "https://www.rfc-editor.org/rfc/rfc7636.txt", "sha256": "1972e5d81cbaba7066cfd46374207bc2b4546b085ed5dd9b034e79e023e0ca31", "file": "rfc7636.txt"},
+  {"id": "oauth21", "url": "https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-17.txt", "sha256": "5762f86fef656f4d5afd1d2fbd3bb79cbd25bbcba8c856dc7e0ad4851437b2a7", "file": "oauth21.txt"},
+  {"id": "rfc9700", "url": "https://www.rfc-editor.org/rfc/rfc9700.txt", "sha256": "9919d061d40a97886ca866b51c69389b6c81c65cd4b979056c14fdbebfcf622a", "file": "rfc9700.txt"},
+  {"id": "oidc-core", "url": "https://openid.net/specs/openid-connect-core-1_0.html", "sha256": "4d016752a645e8a3c259baa4173b5a90cb6c82898ce868fc8444adde262a5aed", "file": "oidc-core.html"},
+  {"id": "rfc7515", "url": "https://www.rfc-editor.org/rfc/rfc7515.txt", "sha256": "ecbf84674118e62526511c1237e1deaa86aada86d25b247623a2a7e04ae62e40", "file": "rfc7515.txt"},
+  {"id": "rfc7519", "url": "https://www.rfc-editor.org/rfc/rfc7519.txt", "sha256": "fecd930e9ccf2276b95c0017c6c4ff5d09352e4bc3c7629946447894e0f97248", "file": "rfc7519.txt"},
+  {"id": "saml-core", "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf", "sha256": "dc0890f88bfe862c9b39672bed76e2dcb0bedb03491cc41c161aea472b0468ab", "file": "saml-core.pdf"},
+  {"id": "saml-profiles", "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf", "sha256": "5df9b874551941c7f03cb9270e67ea44f426b44a8fa642b8cf261064cc6f7de2", "file": "saml-profiles.pdf"},
+  {"id": "saml-bindings", "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf", "sha256": "80dde7953739eeb306484888ea128dd214e2b4a5dd16fbcbb231ef7ae18fa3f1", "file": "saml-bindings.pdf"}
+]

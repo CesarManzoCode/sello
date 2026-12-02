@@ -1,0 +1,91 @@
+# sello bench. Compose project "sello"; every service has a *.sello.test name on
+# the "sello" network and publishes on 127.0.0.1 the port it listens on inside.
+services:
+  auth:
+    image: supabase/auth:${SELLO_AUTH_TAG:-v2.199.0}
+    # The image's default command ("auth") applies the migrations and then serves.
+    env_file:
+      - path: auth.env
+      # Per-version overrides (e.g. the Apple provider of GHSA-v36f); absent for
+      # most tags, so the file is optional.
+      - path: auth-${SELLO_AUTH_TAG:-v2.199.0}.env
+        required: false
+    # Refresh token algorithm (SecurityConfiguration.RefreshTokenAlgorithmVersion);
+    # environment wins over env_file. The label lets sello see the running value.
+    # SSL_CERT_FILE makes the Go TLS client trust the OIDC fixtures certificate,
+    # which idp.sello.test serves over HTTPS (/admin/custom-providers requires an
+    # HTTPS issuer; vault/adr/0010-proveedor-oidc-personalizado.md).
+    environment:
+      GOTRUE_SECURITY_REFRESH_TOKEN_ALGORITHM_VERSION: ${SELLO_RT_VERSION:-1}
+      SSL_CERT_FILE: /etc/sello/idp-oidc-tls.crt
+    volumes:
+      - ./keys/idp-oidc-tls.crt:/etc/sello/idp-oidc-tls.crt:ro
+    labels:
+      sello.rt-version: ${SELLO_RT_VERSION:-1}
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    restart: on-failure
+    ports:
+      - "127.0.0.1:9999:9999"
+      - "127.0.0.1:9100:9100"
+    networks:
+      sello:
+        aliases:
+          - auth.sello.test
+
+  db:
+    image: postgres:15.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:54329:5432"
+    networks:
+      sello:
+        aliases:
+          - db.sello.test
+
+  mail:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:58025:8025"
+    networks:
+      sello:
+        aliases:
+          - mail.sello.test
+
+  fixtures:
+    image: sello/fixtures:${SELLO_FIXTURES_TAG:-dev}
+    pull_policy: never
+    ports:
+      - "127.0.0.1:59000:59000"
+      - "127.0.0.1:59001:59001"
+      - "127.0.0.1:53000:53000"
+    networks:
+      sello:
+        aliases:
+          - idp.sello.test
+          - consent.sello.test
+
+networks:
+  sello:
+    name: sello
+    # A non-private subnet (TEST-NET-1, RFC 5737) so container IPs pass the SSRF
+    # guard of /admin/custom-providers, which rejects private and loopback
+    # addresses (vault/adr/0010-proveedor-oidc-personalizado.md).
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24

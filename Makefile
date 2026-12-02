@@ -3,10 +3,14 @@ SHELL := /bin/bash
 
 .PHONY: check build
 
-# check: format, vet and unit tests; prints the selftest counts from the raw go test log.
+# check: format, vet and unit tests, plus the install, types and tests of the
+# TypeScript harness; prints the selftest counts from the raw go test log.
 check:
 	@mkdir -p runs/selftest
+	@pnpm -C clients/ts install --frozen-lockfile
+	@pnpm -C clients/ts exec tsc --noEmit
 	@log=runs/selftest/go-test.log; : > $$log; status=0; \
+	node --test clients/ts/harness.test.ts > runs/selftest/node-test.log 2>&1 || { cat runs/selftest/node-test.log; status=1; }; \
 	pkgs="$$(go list ./... 2>/dev/null || true)"; \
 	if [ -n "$$pkgs" ]; then \
 	  unformatted="$$(gofmt -l $$(go list -f "{{.Dir}}" ./...))"; \

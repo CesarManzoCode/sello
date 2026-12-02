@@ -1,0 +1,47 @@
+# Fixtures in kind (deploy/compose.yaml service fixtures): OIDC IdP 59000,
+# SAML IdP 59001 and consent screen 53000 on the host. sello k8s replaces the
+# tag dev with the hash of the embedded files, the image it loads.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fixtures
+spec:
+  clusterIP: 10.96.100.14
+  selector:
+    app: fixtures
+  ports:
+    - name: idp-oidc
+      port: 59000
+    - name: idp-saml
+      port: 59001
+    - name: consent
+      port: 53000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fixtures
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fixtures
+  template:
+    metadata:
+      labels:
+        app: fixtures
+    spec:
+      hostAliases:
+        - ip: 10.96.100.11
+          hostnames: ["auth.sello.test"]
+      containers:
+        - name: fixtures
+          image: sello/fixtures:dev
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 59000
+              hostPort: 59000
+            - containerPort: 59001
+              hostPort: 59001
+            - containerPort: 53000
+              hostPort: 53000

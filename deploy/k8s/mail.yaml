@@ -1,0 +1,38 @@
+# Mailpit in kind (deploy/compose.yaml service mail): SMTP 1025 inside the
+# cluster, API 8025 on 127.0.0.1:58025.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mail
+spec:
+  clusterIP: 10.96.100.13
+  selector:
+    app: mail
+  ports:
+    - name: smtp
+      port: 1025
+    - name: api
+      port: 8025
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mail
+  template:
+    metadata:
+      labels:
+        app: mail
+    spec:
+      containers:
+        - name: mail
+          image: axllent/mailpit:v1.34.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 1025
+            - containerPort: 8025
+              hostPort: 58025

@@ -1,0 +1,64 @@
+# Postgres of the bench in kind (deploy/compose.yaml service db): data in
+# memory, init.sql from the sello-files ConfigMap, 5432 inside and
+# 127.0.0.1:54329 on the host through the hostPort and the kind port mapping.
+# Every Service has a fixed ClusterIP in the default kind service subnet
+# (10.96.0.0/16) so the pods resolve *.sello.test with hostAliases.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: 10.96.100.12
+  selector:
+    app: db
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: postgres:15.20
+          imagePullPolicy: Never
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: root
+            - name: POSTGRES_DB
+              value: postgres
+          ports:
+            - containerPort: 5432
+              hostPort: 54329
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "postgres"]
+            periodSeconds: 1
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: data
+          emptyDir:
+            medium: Memory
+        - name: init
+          configMap:
+            name: sello-files
+            items:
+              - key: init.sql
+                path: init.sql
