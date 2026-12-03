@@ -6,6 +6,14 @@ sello convierte las cláusulas MUST/MUST NOT aplicables de RFC 6749, RFC 7636, O
 
 Todo corre en una máquina, con herramientas gratuitas y sin servicios externos. Lo que sello no demuestra está en [LIMITATIONS.md](LIMITATIONS.md).
 
+<p align="center"><img src=".github/media/sello-clausulas.webp" alt="bin/sello trace: cláusulas MUST y MUST NOT extraídas, las aplicables a un servidor de auth y las pruebas que las citan, junto a las cláusulas por texto normativo." width="100%"></p>
+
+<sub>La trazabilidad cláusula → prueba de <code>bin/sello trace</code> y <code>norms/clauses.json</code> · Imagen del <a href="https://cesarmanzo-portafolio.vercel.app/projects/sello">portafolio</a>.</sub>
+
+<p align="center"><img src=".github/media/sello-flujo.webp" alt="De un texto normativo a un veredicto: textos fijados por SHA-256, cláusulas MUST / MUST NOT, aplicable o no con su motivo, pruebas contra supabase/auth y Postgres, y el veredicto PASA, FALLA o NO-APLICA." width="100%"></p>
+
+<sub>De un texto normativo a un veredicto, como lo documenta este repositorio · Imagen del <a href="https://cesarmanzo-portafolio.vercel.app/projects/sello">portafolio</a>.</sub>
+
 ## Estado
 
 | Fase | Contenido | Estado |
